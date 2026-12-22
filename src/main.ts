@@ -60,6 +60,7 @@ async function status() {
     available: await available(),
     used: client.quota.today(client.key),
     limit: client.limit,
+    tariff: client.quota.tariff(client.key),
     folder,
     days,
     notice,
@@ -146,6 +147,20 @@ async function handle(cmd: Cmd, data: any) {
       client.quota.db.prepare('DELETE FROM runs WHERE id=?').run(data.id)
       return result
     }
+    case 'guide': {
+      const file = app.isPackaged
+        ? join(process.resourcesPath, 'Sverka-Guide.pdf')
+        : join(__dirname, '..', 'docs', 'Sverka-Guide.pdf')
+      if (await shell.openPath(file))
+        throw Error(
+          'Не удалось открыть PDF. Проверьте программу для чтения PDF или откройте краткую справку.',
+        )
+      return
+    }
+    case 'tariff':
+      if (last?.running) throw Error('Поставьте проверку на паузу перед сверкой тарифа.')
+      await client.syncTariff(data)
+      return status()
     case 'profile':
       return shell.openExternal('https://dadata.ru/profile/#info')
     case 'credentials':
@@ -160,9 +175,10 @@ async function handle(cmd: Cmd, data: any) {
       notice = ''
       return status()
     case 'settings':
+      client.quota.saveBudget(client.key, data.limit)
       client.limit = data.limit
       days = data.days
-      writeFileSync(settings, JSON.stringify(data))
+      writeFileSync(settings, JSON.stringify({ days, limit: client.quota.budget('') }))
       return status()
     case 'open':
     case 'drop':
@@ -294,7 +310,7 @@ else {
     try {
       const p = schema.settings.parse(JSON.parse(readFileSync(settings, 'utf8')))
       days = p.days
-      client.limit = p.limit
+      client.limit = client.quota.budget('', p.limit)
     } catch {}
     if (process.env.DADATA_API_KEY) client.setKey(process.env.DADATA_API_KEY)
     else if (existsSync(vault)) {

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { Agent, request } from 'node:https'
 import { setTimeout as delay } from 'node:timers/promises'
 import { DatabaseSync } from 'node:sqlite'
-import type { Answer, Card, Method, Query } from '../model'
+import type { Tariff, Answer, Card, Method, Query } from '../model'
 
 export const hash = (s: string | Buffer) => createHash('sha256').update(s).digest('hex')
 export const moscow = (date = Date.now()) => new Date(date + 10800000).toISOString().slice(0, 10)
@@ -31,8 +31,31 @@ export class Failure extends Error {
 export class Quota {
   constructor(public db: DatabaseSync) {
     db.exec(
-      'PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS connections(account TEXT PRIMARY KEY,stamp TEXT); CREATE TABLE IF NOT EXISTS usage(account TEXT,day TEXT,n INTEGER,PRIMARY KEY(account,day)); CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,n INTEGER)',
+      'PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS budgets(account TEXT PRIMARY KEY,cap INTEGER); CREATE TABLE IF NOT EXISTS daily_stats(account TEXT PRIMARY KEY,day TEXT,stamp TEXT,spent INTEGER,balance INTEGER,local INTEGER); CREATE TABLE IF NOT EXISTS connections(account TEXT PRIMARY KEY,stamp TEXT); CREATE TABLE IF NOT EXISTS usage(account TEXT,day TEXT,n INTEGER,PRIMARY KEY(account,day)); CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,n INTEGER)',
     )
+  }
+  budget(key: string, fallback = 10000) {
+    return Number(this.db.prepare('select cap from budgets where account=?').get(scope(key))?.cap ?? fallback)
+  }
+  saveBudget(key: string, limit: number) {
+    this.db.prepare('insert or replace into budgets values(?,?)').run(scope(key), limit)
+  }
+  sync(key: string, day: string, stamp: string, spent: number, balance: number, local: number) {
+    this.db
+      .prepare('insert or replace into daily_stats values(?,?,?,?,?,?)')
+      .run(scope(key), day, stamp, spent, balance, local)
+  }
+  tariff(key: string, day = moscow()): Tariff | undefined {
+    const row = this.db
+      .prepare('select stamp,spent,balance,local from daily_stats where account=? and day=?')
+      .get(scope(key), day)
+    if (!row) return
+    return {
+      stamp: String(row.stamp),
+      spent: Number(row.spent),
+      balance: Number(row.balance),
+      local: Number(row.local),
+    }
   }
   last(key: string) {
     return key
@@ -58,7 +81,14 @@ export class Quota {
     const day = moscow()
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      if (this.today(key, day) >= limit)
+      const stats = this.tariff(key, day)
+      const used = this.today(key, day)
+      if (stats && used >= stats.local + stats.balance)
+        throw new Failure(
+          'DAY',
+          'По данным последней сверки исчерпан остаток DaData. Сверьте тариф в настройках или дождитесь начала новых суток.',
+        )
+      if (used >= limit)
         throw new Failure('DAY', 'Дневной бюджет исчерпан. Продолжить можно после 00:00 МСК.')
       if (id && this.count(id) >= budget)
         throw new Failure('RUN', 'Достигнут предел запуска. Увеличьте его перед продолжением.')
@@ -74,14 +104,19 @@ export class Quota {
   }
 }
 type Reply = { status: number; text: string; retry?: string }
-export type Transport = (url: string, headers: Record<string, string>, body: string) => Promise<Reply>
+export type Transport = (
+  url: string,
+  headers: Record<string, string>,
+  body: string,
+  method?: 'GET' | 'POST',
+) => Promise<Reply>
 const agent = new Agent({ keepAlive: true, maxSockets: 3, maxFreeSockets: 3, scheduling: 'lifo' })
 // Node HTTPS не переходит по Location. Авторизация привязана к фиксированному адресу.
-export const httpsTransport: Transport = (url, headers, body) =>
+export const httpsTransport: Transport = (url, headers, body, method = 'POST') =>
   new Promise((resolve, reject) => {
     const req = request(
       url,
-      { method: 'POST', agent, headers, signal: AbortSignal.timeout(20000) },
+      { method, agent: method === 'GET' ? false : agent, headers, signal: AbortSignal.timeout(20000) },
       (res) => {
         let text = ''
         res.setEncoding('utf8')
@@ -179,8 +214,55 @@ export class Dadata {
     this.trackConnections()
   }
   setKey(s: string) {
+    if (this.key !== s.trim()) this.limit = this.quota.budget(s.trim(), this.key ? 10000 : this.limit)
     this.key = s.trim()
     this.checked = ''
+  }
+  private syncing = false
+  async syncTariff(secret: string) {
+    const key = this.key
+    if (!key) throw new Failure('KEY', 'Сначала подключите DaData.')
+    if (this.syncing) throw new Failure('BUSY', 'Сверка уже выполняется.')
+    if (!/^[\x21-\x7e]{1,512}$/.test(secret))
+      throw new Failure('SECRET', 'Введите секретный ключ без пробелов.')
+    const day = moscow(),
+      local = this.quota.today(key, day)
+    this.syncing = true
+    let r: Reply
+    try {
+      r = await this.transport(
+        'https://dadata.ru/api/v2/stat/daily',
+        {
+          Authorization: 'Token ' + key,
+          'X-Secret': secret,
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        '',
+        'GET',
+      )
+    } catch {
+      throw new Failure('NETWORK', 'Нет связи со статистикой DaData. Повторите позже.')
+    } finally {
+      this.syncing = false
+    }
+    if (this.key !== key || moscow() !== day)
+      throw new Failure('STALE', 'Ключ или дата изменились. Повторите сверку.')
+    if ([401, 403].includes(r.status))
+      throw new Failure('KEY', 'Проверьте оба ключа и подтверждение почты в DaData.')
+    if (r.status !== 200) throw new Failure('STAT', 'Не удалось получить статистику DaData. Повторите позже.')
+    let data
+    try {
+      data = JSON.parse(r.text)
+    } catch {}
+    const spent = data?.services?.suggestions,
+      balance = data?.remaining?.suggestions
+    if (
+      data?.date !== day ||
+      ![spent, balance, spent + balance].every((v) => Number.isSafeInteger(v) && v >= 0)
+    )
+      throw new Failure('STAT', 'DaData не вернула корректную статистику подсказок за сегодня.')
+    this.quota.sync(key, day, new Date().toISOString(), spent, balance, local)
   }
   private async slot(call: Call) {
     if (this.active >= 3) await new Promise<void>((ok) => this.waiting.push(ok))

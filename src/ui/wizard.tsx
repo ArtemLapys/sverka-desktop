@@ -9,8 +9,10 @@ import {
   Play,
   PlugZap,
   RefreshCw,
+  BookOpenText,
 } from 'lucide-react'
 import {
+  remaining,
   classifier,
   fields,
   letters,
@@ -266,7 +268,7 @@ function Directory({ apply }: { apply: boolean }) {
   )
 }
 export function Directories() {
-  const { job } = useApp()
+  const { job, call, go } = useApp()
   return (
     <>
       <Head
@@ -277,6 +279,19 @@ export function Directories() {
             : 'Выберите правила, которые будут использованы при проверке'
         }
       />
+      <section className="panel guideLink">
+        <span className="tile blue">
+          <BookOpenText />
+        </span>
+        <div>
+          <h2>Инструкция по работе со «Сверкой»</h2>
+          <p>Поиск ИНН, настройка лимитов, выбор справочника и экспорт.</p>
+        </div>
+        <button onClick={() => go('Справка')}>Краткая справка</button>
+        <button className="primary" onClick={() => call('guide')}>
+          Открыть PDF
+        </button>
+      </section>
       <Directory apply={!!job && job.getIndustry !== false} />
     </>
   )
@@ -324,7 +339,11 @@ export function Wizard() {
   }
   return (
     <>
-      <Head title={c.local ? 'Отрасли по ОКВЭД' : c.onlyInn ? 'Название по ИНН' : 'Новая проверка'}>
+      <Head
+        title={
+          c.local ? 'Отрасли по ОКВЭД' : c.onlyInn ? 'Название по ИНН' : 'Поиск и проверка ИНН по названию'
+        }
+      >
         <button onClick={() => go('Обзор')}>Отмена</button>
       </Head>
       <div className="steps">
@@ -570,7 +589,7 @@ export function Wizard() {
                       </label>
                       <div className="flex">
                         <span>
-                          На сегодня осталось примерно <b>{fmt(Math.max(0, conn.limit - conn.used))}</b>
+                          На сегодня осталось примерно <b>{fmt(remaining(conn))}</b>
                         </span>
                         <button onClick={connect}>
                           <PlugZap />

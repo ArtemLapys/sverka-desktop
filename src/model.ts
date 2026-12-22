@@ -237,7 +237,12 @@ export type Plan = {
   sent: string[]
   canStart: boolean
 }
+export type Tariff = { stamp: string; spent: number; balance: number; local: number }
+export function remaining(c: Connection) {
+  return Math.max(0, Math.min(c.limit, c.tariff ? c.tariff.local + c.tariff.balance : Infinity) - c.used)
+}
 export type Connection = {
+  tariff?: Tariff
   ready: boolean
   lastSuccess?: string
   checked: string

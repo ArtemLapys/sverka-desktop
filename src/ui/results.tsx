@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { useApp, Head, Note, CheckBox, FileName, fmt, date, rate, Tip, Modal } from './shared'
 import {
+  remaining,
   filters,
   chosen,
   manual,
@@ -528,7 +529,7 @@ export function Results() {
               : 'Оценка времени…'
             : 'Из кэша ' + fmt(s.hits)}
           <span>
-            Запросы {fmt(s.used)} / {fmt(budget)} · осталось ≈ {fmt(Math.max(0, conn.limit - conn.used))}
+            Запросы {fmt(s.used)} / {fmt(budget)} · осталось ≈ {fmt(remaining(conn))}
           </span>
         </div>
         {!s.running && pending > 0 && (

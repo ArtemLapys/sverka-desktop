@@ -27,6 +27,8 @@ const config = z.strictObject({
 const none = z.undefined()
 export const schema = {
   status: none,
+  guide: none,
+  tariff: str.trim().regex(/^[\x21-\x7e]+$/),
   profile: none,
   credentials: z.strictObject({ key: str, remember: yes }),
   forget: none,

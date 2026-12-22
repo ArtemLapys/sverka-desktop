@@ -27,9 +27,11 @@ import {
   PanelLeft,
   FileSpreadsheet,
   LockKeyhole,
+  Search,
 } from 'lucide-react'
 import { ctx, useApp, Head, Note, Tip, CheckBox, Modal, History, fmt, date, rate, type Page } from './shared'
 import {
+  remaining,
   initial,
   classifier,
   statuses,
@@ -153,8 +155,74 @@ function InnLookup({ close }: { close: () => void }) {
     </Modal>
   )
 }
-function Home() {
-  const [lookup, show] = useState(false)
+function NewTask({ close, lookup }: { close: () => void; lookup: () => void }) {
+  const { open, preview, go, job } = useApp()
+  return (
+    <Modal title="Новая проверка" close={close}>
+      <p>Что вы хотите сделать?</p>
+      <div className="taskList">
+        <button
+          className="choice"
+          disabled={job?.running}
+          onClick={() => {
+            close()
+            open()
+          }}
+        >
+          <span className="tile blue">
+            <Search />
+          </span>
+          <span>
+            Проверка и поиск ИНН по названию компании
+            <small>Найти недостающие ИНН и проверить реквизиты в Excel</small>
+          </span>
+          <ChevronRight />
+        </button>
+        <button className="choice" disabled={job?.running} onClick={lookup}>
+          <span className="tile violet">
+            <Building2 />
+          </span>
+          <span>
+            Название по ИНН<small>Ввести один номер или выбрать список в Excel</small>
+          </span>
+          <ChevronRight />
+        </button>
+        <button
+          className="choice"
+          disabled={job?.running}
+          onClick={() => {
+            close()
+            open(undefined, 'local')
+          }}
+        >
+          <span className="tile green">
+            <ChartPie />
+          </span>
+          <span>
+            Отрасли по ОКВЭД<small>Определить отрасли по готовым кодам без DaData</small>
+          </span>
+          <ChevronRight />
+        </button>
+      </div>
+      {job?.running ? (
+        <Note warn>Поставьте текущую проверку на паузу, чтобы начать новую.</Note>
+      ) : (
+        preview && (
+          <button
+            className="link"
+            onClick={() => {
+              close()
+              go('Новая проверка')
+            }}
+          >
+            Вернуться к файлу <span className="cut">{preview.file}</span>
+          </button>
+        )
+      )}
+    </Modal>
+  )
+}
+function Home({ lookup }: { lookup: () => void }) {
   const { job, open, go, conn, connect, history } = useApp()
   const numbers = [
     {
@@ -192,18 +260,18 @@ function Home() {
         </button>
       )}
       <div className="homegrid">
-        <section className="hero panel" onDoubleClick={() => open()}>
+        <section className="hero panel">
           <img src={art} alt="" />
           <div>
-            <h2>Новая проверка</h2>
-            <p>
-              Перетащите Excel-файл сюда
+            <h2>
+              Поиск и проверка ИНН
               <br />
-              или выберите его на компьютере
-            </p>
+              по названию компании
+            </h2>
+            <p>Перетащите сюда таблицу с названиями или выберите файл Excel.</p>
             <button className="primary" onClick={() => open()}>
               <ArrowUpFromLine />
-              Выбрать файл
+              Выбрать файл Excel
             </button>
             <small>
               <LockKeyhole />
@@ -229,26 +297,30 @@ function Home() {
               </div>
             </div>
             <div>
-              <small>За сегодня</small>
+              <small>Сегодня в «Сверке»</small>
               <strong>
                 {fmt(conn.used)} <span>из {fmt(conn.limit)}</span>
               </strong>
             </div>
           </div>
           <p>
-            Осталось примерно <b>{fmt(Math.max(0, conn.limit - conn.used))}</b>
+            Доступно ≈ <b>{fmt(remaining(conn))}</b>
+            <br />
+            <small>
+              {conn.tariff ? 'Сверено с DaData · ' + date(conn.tariff.stamp) : 'По лимиту приложения'}
+            </small>
           </p>
           <div className="borderTop">
             <button className="link" onClick={conn.ready ? () => go('Настройки') : connect}>
               {conn.ready ? <Settings2 /> : <PlugZap />}
-              {conn.ready ? 'Настроить лимиты' : 'Подключить DaData'}
+              {conn.ready ? 'Лимиты и тариф' : 'Подключить DaData'}
               <ChevronRight />
             </button>
           </div>
         </section>
       </div>
       <div className="grid2 quickTools">
-        <button className="choice" onClick={() => show(true)}>
+        <button className="choice" onClick={lookup}>
           <Building2 />
           <span>
             Название по ИНН<small>Один номер или список из Excel</small>
@@ -263,7 +335,7 @@ function Home() {
           <ChevronRight />
         </button>
       </div>
-      {lookup && <InnLookup close={() => show(false)} />}
+
       <div className="between blockTitle">
         <h2>Статистика</h2>
         <span>
@@ -394,11 +466,71 @@ function Connect({ close }: { close: () => void }) {
     </Modal>
   )
 }
+function TariffDialog({ close }: { close: () => void }) {
+  const { call, refresh } = useApp()
+  const field = useRef<HTMLInputElement>(null)
+  const [sending, send] = useState(false),
+    [error, fail] = useState('')
+  return (
+    <Modal title="Сверить тариф DaData" close={close}>
+      <p>
+        Получим расход и остаток подсказок за сегодня. API-ключ и секретный ключ отправятся только на
+        dadata.ru. Секретный ключ не сохраняется.
+      </p>
+      <form
+        className="stack"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (!field.current || sending) return
+          const value = field.current.value.trim()
+          field.current.value = ''
+          if (!value) return fail('Введите секретный ключ.')
+          send(true)
+          fail('')
+          try {
+            await call('tariff', value)
+            refresh()
+            close()
+          } catch (e) {
+            fail((e as Error).message)
+          } finally {
+            send(false)
+          }
+        }}
+      >
+        <label>
+          Секретный ключ DaData
+          <input
+            type="password"
+            ref={field}
+            disabled={sending}
+            required
+            maxLength={512}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        {error && <Note warn>{error}</Note>}
+        <div className="between">
+          <button className="link" type="button" onClick={() => call('profile')}>
+            Личный кабинет DaData <ExternalLink />
+          </button>
+          <button className="primary" type="submit" disabled={sending}>
+            {sending ? 'Запрашиваем…' : 'Получить статистику'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
 function Settings() {
   const { conn, call, refresh, connect, toast, history } = useApp()
+  const [checking, check] = useState(false)
+  const tariff = conn.tariff
   const [limit, set] = useState(conn.limit),
     [days, retain] = useState(conn.days),
     [size, ask] = useState(-1)
+  useEffect(() => set(conn.limit), [conn.limit, conn.ready])
   return (
     <>
       <Head title="Настройки" sub="Подключение, лимиты и хранение на этом компьютере" />
@@ -417,12 +549,42 @@ function Settings() {
           ·{' '}
           {conn.stored ? 'Ключ в хранилище ОС' : conn.ready ? 'Ключ доступен до выхода' : 'Ключ не добавлен'}
         </p>
+        <div className="between tariffBox">
+          <div>
+            <h3>Тариф «Подсказки»</h3>
+            {tariff ? (
+              <>
+                <p>
+                  По данным DaData на {date(tariff.stamp)}
+                  <br />
+                  Использовано <b>{fmt(tariff.spent)}</b> из <b>{fmt(tariff.spent + tariff.balance)}</b> ·
+                  остаток <b>{fmt(tariff.balance)}</b>
+                </p>
+                <p>
+                  С учётом лимита и последующих запросов «Сверки» доступно ≈ {fmt(remaining(conn))}. Для учёта
+                  других приложений повторите сверку.
+                </p>
+                {tariff.spent + tariff.balance > 0 &&
+                  tariff.spent + tariff.balance <= 100000000 &&
+                  limit !== tariff.spent + tariff.balance && (
+                    <button className="link" onClick={() => set(tariff.spent + tariff.balance)}>
+                      Подставить лимит тарифа
+                    </button>
+                  )}
+              </>
+            ) : (
+              <p>Для платного тарифа укажите свой лимит или запросите статистику DaData.</p>
+            )}
+          </div>
+          <button onClick={conn.ready ? () => check(true) : connect}>Сверить тариф</button>
+        </div>
+        {checking && <TariffDialog close={() => check(false)} />}
         <div className="grid2">
           <label>
-            Запросов в сутки{' '}
+            Лимит «Сверки» на сутки{' '}
             <Tip>
-              Для своего тарифа задайте общий предел. Счётчик включает повторы и проверку подключения. Сброс в
-              полночь по Москве.
+              Лимит приложения для текущего ключа. Учитывает повторы и проверку связи. Сброс в полночь по
+              Москве.
             </Tip>
             <input type="number" min="1" value={limit || ''} onChange={(e) => set(+e.target.value)} />
           </label>
@@ -497,6 +659,10 @@ function Help() {
       <section className="panel help">
         {[
           [
+            'Выберите задачу',
+            'Нажмите «Новая проверка» и выберите поиск ИНН по названию, обратный поиск или определение отраслей. Для одного ИНН файл не нужен.',
+          ],
+          [
             'Подготовьте XLSX',
             'Откройте книгу, укажите лист и строку заголовков. Для поиска подойдёт название, ИНН или ОГРН. Уточните город для одноимённых организаций. Колонки с номерами и кодами лучше хранить в текстовом формате.',
           ],
@@ -507,6 +673,10 @@ function Help() {
           [
             'Подключите DaData',
             'Используйте API-ключ из личного кабинета. Служебная проверка расходует один запрос. Рабочие данные отправляются только после старта или при явном поиске в карточке.',
+          ],
+          [
+            'Сверьте тариф',
+            'В настройках выберите «Сверить тариф». Секретный ключ нужен для одного запроса к dadata.ru. Сверка учитывает остаток до полуночи по Москве. Чтобы изменить лимит приложения, нажмите «Подставить лимит тарифа» и сохраните настройки.',
           ],
           [
             'Разберите результат',
@@ -551,6 +721,7 @@ function App() {
     [config, configure] = useState<Config>(initial),
     [preview, setPreview] = useState<Preview>()
   const [custom, setCustom] = useState(''),
+    [task, chooseTask] = useState<'new' | 'inn'>(),
     [dialog, connect] = useState(false),
     [drag, dragging] = useState(false),
     [busy, wait] = useState(''),
@@ -590,12 +761,14 @@ function App() {
     }
     window.addEventListener('unhandledrejection', errors)
     refresh()
+    const timer = window.setInterval(() => void call('status').then(update), 60000)
     const off = window.desktop.progress((s) => {
       assign(s)
       void call('status').then(update)
       if (!s.running) void call('history').then(historySet)
     })
     return () => {
+      clearInterval(timer)
       off()
       window.removeEventListener('unhandledrejection', errors)
     }
@@ -661,7 +834,7 @@ function App() {
         className={name === page ? 'selected' : ''}
         title={name}
         disabled={name === 'Результаты' && !job}
-        onClick={() => (name === 'Новая проверка' && !preview ? open() : go(name))}
+        onClick={() => (name === 'Новая проверка' ? chooseTask('new') : go(name))}
       >
         <Icon />
         <span>{name}</span>
@@ -765,7 +938,7 @@ function App() {
               key={page}
             >
               {page === 'Обзор' ? (
-                <Home />
+                <Home lookup={() => chooseTask('inn')} />
               ) : page === 'Новая проверка' && preview ? (
                 <Wizard key={preview.file} />
               ) : page === 'Результаты' && job ? (
@@ -787,7 +960,7 @@ function App() {
               ) : page === 'Экспорт' && job ? (
                 <Export />
               ) : (
-                <Home />
+                <Home lookup={() => chooseTask('inn')} />
               )}
             </div>
           </main>
@@ -798,6 +971,8 @@ function App() {
             Отпустите файл, чтобы открыть XLSX
           </div>
         )}
+        {task === 'new' && <NewTask close={() => chooseTask(undefined)} lookup={() => chooseTask('inn')} />}
+        {task === 'inn' && <InnLookup close={() => chooseTask(undefined)} />}
         {dialog && <Connect close={() => connect(false)} />}
         {busy && (
           <div className="overlay">

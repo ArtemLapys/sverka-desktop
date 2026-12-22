@@ -35,7 +35,7 @@ const shot = async (n) => {
   await w.screenshot({ path: 'artifacts/' + n + '.png' })
 }
 try {
-  await button('Выбрать файл').waitFor()
+  await button('Выбрать файл Excel').waitFor()
   await w.evaluate(() => document.fonts.ready)
   await shot(actual ? 'packaged' : 'home')
   await click('Сменить тему')
@@ -44,8 +44,23 @@ try {
   assert.equal(await w.evaluate(() => typeof window.require), 'undefined')
   assert.equal(await w.evaluate(async () => (await window.desktop.call('status')).value.limit), 10000)
   assert.deepEqual(await w.evaluate(async () => (await window.desktop.call('history')).value), [])
+  await click('Новая проверка')
+  const choices = w.locator('.taskList button')
+  await choices.first().waitFor()
+  assert.equal(await choices.count(), 3)
+  await shot('actions')
+  await choices.nth(1).click()
+  await w.locator('dialog input').waitFor()
+  await click('Закрыть')
   if (!actual) {
-    await click('Выбрать файл')
+    await click('Справочники')
+    await shot('directories')
+    await click('Открыть PDF')
+    await click('Краткая справка')
+    await w.getByText('Выберите задачу', { exact: true }).first().waitFor()
+    assert.equal(await app.evaluate(() => global.guide), true)
+    await click('Новая проверка')
+    await choices.first().click()
     await w.getByText('Предпросмотр', { exact: false }).first().waitFor()
     await w.getByText('Считать файл российским', { exact: true }).first().click()
     await shot('columns')
@@ -85,6 +100,20 @@ try {
     assert.equal(b.getWorksheet('Компании').getCell('C2').text, '9900995010')
     assert.equal(b.getWorksheet('Компании').getCell('C4').text, '')
     assert.equal(b.getWorksheet('Компании').getCell('H5').text, 'Да')
+    await click('Настройки')
+    await click('Сверить тариф')
+    await w.locator('dialog input').fill('one-use')
+    await click('Получить статистику')
+    await click('Подставить лимит тарифа')
+    await click('Сохранить настройки')
+    await w.getByText('Настройки сохранены').waitFor()
+    const status = await w.evaluate(async () => (await window.desktop.call('status')).value)
+    assert.equal(status.tariff.balance, 20000)
+    assert.equal(status.limit, 50000)
+    assert.ok(!JSON.stringify(status).includes('one-use'))
+    await click('Сверить тариф')
+    assert.equal(await w.locator('dialog input').inputValue(), '')
+    await click('Закрыть')
     console.log(
       'UI OK',
       before,
@@ -108,7 +137,8 @@ try {
       },
       { input, output },
     )
-    await click('Выбрать файл')
+    await click('Новая проверка')
+    await choices.last().click()
     await click('Далее')
     await click('Далее')
     await click('Определить отрасли')
@@ -142,6 +172,7 @@ if (!actual) {
     if (process.platform === 'win32') {
       assert.equal(await page.evaluate(async () => (await window.desktop.call('status')).value.ready), true)
       const connection = await page.evaluate(async () => (await window.desktop.call('status')).value)
+      assert.equal(connection.limit, 50000)
       assert.ok(connection.lastSuccess && !connection.checked)
       await page.getByRole('button', { name: 'Обзор', exact: true }).click()
       await page.locator('.quickTools button').first().click()

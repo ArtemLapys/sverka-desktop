@@ -1287,3 +1287,72 @@ mark {
 .connection small {
   font-size: 11px;
 }
+.hero div {
+  width: 56%;
+}
+.hero h2 {
+  font-size: clamp(21px, 1.8vw, 27px);
+  text-wrap: balance;
+}
+.hero p {
+  max-width: 330px;
+  margin-bottom: 17px;
+}
+
+.tariffBox {
+  gap: 20px;
+  padding: 16px;
+  background: var(--tint);
+  border-radius: 12px;
+}
+.tariffBox p {
+  margin: 4px 0;
+}
+.tariffBox button {
+  flex-shrink: 0;
+}
+.taskList {
+  display: grid;
+  gap: 12px;
+}
+.taskList .choice {
+  width: 100%;
+  padding: 17px;
+  gap: 15px;
+}
+.taskList .choice span:nth-child(2) {
+  flex: 1;
+  line-height: 1.45;
+}
+.taskList .choice > svg:last-child {
+  width: 18px;
+  color: var(--muted);
+}
+.taskList .choice:hover {
+  background: var(--tint);
+  border-color: var(--blue);
+}
+.guideLink {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.guideLink > div {
+  flex: 1;
+  min-width: 220px;
+}
+.guideLink p {
+  margin: 4px 0 0;
+}
+@media (max-width: 1180px) {
+  .hero div {
+    width: 66%;
+  }
+  .hero h2 {
+    font-size: 20px;
+  }
+  .hero img {
+    width: 35%;
+  }
+}
