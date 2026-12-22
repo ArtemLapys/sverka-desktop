@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Сверка — поиск ИНН по названию компании и ОКВЭД в Excel</title>
+    <meta
+      name="description"
+      content="Скачайте Сверку для Windows, macOS и Linux. Найдите ИНН и названия компаний через DaData, подтвердите спорные записи и определите отрасли по ОКВЭД в Excel."
+    />
+    <link rel="canonical" href="https://artemlapys.github.io/sverka-desktop/" />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <meta name="theme-color" content="#315cf2" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:site_name" content="Сверка" />
+    <meta property="og:url" content="https://artemlapys.github.io/sverka-desktop/" />
+    <meta property="og:title" content="Сверка — проверка компаний в Excel" />
+    <meta
+      property="og:description"
+      content="Найдите ИНН и ОКВЭД для целого списка. Подтвердите совпадения и сохраните результат в копии книги."
+    />
+    <meta property="og:image" content="https://artemlapys.github.io/sverka-desktop/images/home.png" />
+    <meta property="og:image:alt" content="Программа Сверка для поиска ИНН и проверки компаний" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="logo.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="fonts/onest-cyrillic-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <script>
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.theme === 'dark' ||
+          (!localStorage.theme && matchMedia('(prefers-color-scheme: dark)').matches)
+            ? 'dark'
+            : 'light'
+      } catch {}
+    </script>
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Сверка",
+        "url": "https://artemlapys.github.io/sverka-desktop/",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Windows 10, Windows 11, macOS, Linux",
+        "inLanguage": "ru",
+        "description": "Проверка реквизитов компаний в Excel, поиск ИНН по названию и определение отраслей по ОКВЭД.",
+        "author": { "@type": "Person", "name": "ArtemLapys", "url": "https://github.com/ArtemLapys" },
+        "license": "https://github.com/ArtemLapys/sverka-desktop/blob/main/LICENSE.md",
+        "downloadUrl": "https://github.com/ArtemLapys/sverka-desktop/releases/latest",
+        "screenshot": "https://artemlapys.github.io/sverka-desktop/images/results.png",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "RUB" },
+        "featureList": [
+          "Поиск ИНН по названию компании",
+          "Поиск организации по ИНН",
+          "Определение отраслей по ОКВЭД",
+          "Ручное подтверждение ИНН и экспорт XLSX"
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></symbol>
+      <symbol id="moon" viewBox="0 0 24 24">
+        <path d="M20.5 14a9 9 0 0 1-10.6-10.6A9 9 0 1 0 20.5 14Z" />
+      </symbol>
+      <symbol id="sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4" />
+      </symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></symbol>
+      <symbol id="search" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="7" />
+        <path d="m16 16 5 5" />
+      </symbol>
+      <symbol id="org" viewBox="0 0 24 24">
+        <path d="M3 21V4h11v17m0-12h7v12H2M7 8h3m-3 4h3m-3 4h3m8-3v1m0 3v1" />
+      </symbol>
+      <symbol id="pie" viewBox="0 0 24 24">
+        <path d="M10 3a9 9 0 1 0 11 11H10ZM14 2v8h8a9 9 0 0 0-8-8Z" />
+      </symbol>
+      <symbol id="shield" viewBox="0 0 24 24">
+        <path d="m12 2 9 4v5c0 5-5 9-9 11-4-2-9-6-9-11V6Z M8 12l3 3 5-6" />
+      </symbol>
+    </svg>
+    <header>
+      <nav class="wrap">
+        <a class="brand" href="#top"><img src="logo.svg" width="38" height="38" alt="" />Сверка</a>
+        <div class="links">
+          <a href="#features">Возможности</a><a href="#review">Подтверждение</a
+          ><a href="#ideas">Предложения</a>
+        </div>
+        <button id="theme" type="button" aria-label="Сменить тему">
+          <svg><use href="#moon" /></svg></button
+        ><a class="smallBtn" href="#download"
+          >Скачать <svg><use href="#down" /></svg
+        ></a>
+      </nav>
+    </header>
+    <main id="top">
+      <section class="hero">
+        <div class="wrap split">
+          <div class="intro">
+            <a class="version" href="https://github.com/ArtemLapys/sverka-desktop/releases/latest"
+              ><i></i> Бесплатно <span>·</span> <span id="ver">Последний выпуск</span> ↗</a
+            >
+            <h1>Проверка компаний <em>в Excel</em></h1>
+            <p>
+              Загрузите список компаний и найдите ИНН по названию. Если совпадений несколько, сравните их и подтвердите выбор прямо в приложении.
+            </p>
+            <div class="get">
+              <a class="cta" id="primary" href="#download"
+                ><svg><use href="#down" /></svg><span>Выбрать установщик</span></a
+              >
+              <a class="other" href="#download">Все системы ↓</a>
+            </div>
+            <small id="detect">Windows 10/11 · macOS · Linux</small>
+          </div>
+          <div class="demo">
+            <div class="window">
+              <div class="bar"><i></i><i></i><i></i><span>Сверка &nbsp; / &nbsp; Результаты</span></div>
+              <a href="images/results.png" class="zoom"
+                ><img
+                  fetchpriority="high"
+                  src="images/results.png"
+                  width="1374"
+                  height="871"
+                  alt="Результаты проверки компаний с ИНН, кодами ОКВЭД и фильтрами уверенности"
+              /></a>
+            </div>
+            <div class="float">
+              <b
+                ><svg><use href="#check" /></svg
+              ></b>
+              <div><strong>ИНН добавлен</strong><small>Подтверждено пользователем</small></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="wrap section" id="features">
+        <div class="kicker">Возможности</div>
+        <h2>Одна таблица, три задачи</h2>
+        <div class="cards">
+          <article>
+            <b
+              ><svg><use href="#search" /></svg
+            ></b>
+            <h3>ИНН по названию</h3>
+            <p>
+              Загрузите XLSX. Сверка найдёт недостающие ИНН через DaData и проверит заполненные пары. Город
+              поможет различить одноимённые компании.
+            </p>
+          </article>
+          <article>
+            <b
+              ><svg><use href="#org" /></svg
+            ></b>
+            <h3>Название по ИНН</h3>
+            <p>
+              Введите номер одной компании или выберите столбец с ИНН. Для списка можно сразу получить
+              основной ОКВЭД и отрасль.
+            </p>
+          </article>
+          <article>
+            <b
+              ><svg><use href="#pie" /></svg
+            ></b>
+            <h3>Отрасли по ОКВЭД</h3>
+            <p>
+              Распределите компании по готовым кодам без интернета. Используйте встроенный ОКВЭД-2 или
+              загрузите свой справочник XLSX или CSV.
+            </p>
+          </article>
+        </div>
+      </section>
+      <section id="review" class="wrap showcase">
+        <div>
+          <div class="kicker">Ручное подтверждение</div>
+          <h2>Две компании.<br /> Какую выбрать?</h2>
+          <p>
+            Откройте строку «Не уверен» или «Предварительно». Сравните адреса, ОГРН и статус. Нажмите
+            «Подтвердить», и номер попадёт в «Добавлено ИНН».
+          </p>
+          <p>
+            Если вы включили ОКВЭД или отрасли, перед экспортом программа предложит обновить их только для
+            изменённых и новых ИНН. Запросы уйдут с вашего согласия.
+          </p>
+          <div class="tabs" aria-label="Этапы ручной проверки">
+            <button aria-pressed="true" data-shot="review">1. Сравнить</button
+            ><button aria-pressed="false" data-shot="confirmed">2. Подтвердить</button
+            ><button aria-pressed="false" data-shot="update">3. Обновить</button>
+          </div>
+        </div>
+        <a class="zoom" href="images/review.png"
+          ><img
+            id="step"
+            loading="lazy"
+            src="images/review.png"
+            width="1374"
+            height="871"
+            alt="Две одноимённые компании с разными ИНН и ОГРН в карточке сравнения"
+        /></a>
+      </section>
+      <section class="wrap section night">
+        <div class="kicker">Светлая и тёмная темы</div>
+        <h2>Работайте ночью — ничего не помешает</h2>
+        <p>Передвиньте ползунок и сравните обе темы приложения.</p>
+        <div class="compare" style="--cut: 50%">
+          <img
+            loading="lazy"
+            src="images/dark.png"
+            width="1374"
+            height="871"
+            alt="Обзор в тёмной теме Сверки"
+          />
+          <img
+            loading="lazy"
+            src="images/home.png"
+            width="1374"
+            height="871"
+            alt="Обзор в светлой теме Сверки"
+          />
+          <div class="divider"><span>‹ ›</span></div>
+          <input type="range" min="0" max="100" value="50" aria-label="Доля светлой темы" />
+        </div>
+      </section>
+      <section class="wrap section downloads" id="download">
+        <div>
+          <div class="kicker">Последняя версия</div>
+          <h2>Скачать Сверку</h2>
+          <p>Выберите свою систему. Для работы с XLSX устанавливать Excel не нужно.</p>
+          <p class="fine">
+            Программа бесплатна. Для поиска компаний понадобится
+            <a href="https://dadata.ru/profile/#info">API-ключ DaData</a>. Расход зависит от тарифа. Книга
+            остаётся на компьютере, сервис получает только данные для запроса.
+          </p>
+          <a href="https://github.com/ArtemLapys/sverka-desktop/releases/latest/download/Sverka-Guide.pdf"
+            >Инструкция PDF ↗</a
+          >
+          ·
+          <a href="https://github.com/ArtemLapys/sverka-desktop/releases/latest/download/SHA256SUMS.txt"
+            >SHA-256 ↗</a
+          >
+        </div>
+        <div>
+          <div class="platforms">
+            <a
+              href="https://github.com/ArtemLapys/sverka-desktop/releases/latest/download/Sverka-x64.exe"
+              data-file="Sverka-x64.exe"
+              ><span>Windows 10 / 11<small>x64</small></span
+              ><strong
+                >EXE <svg><use href="#down" /></svg></strong
+            ></a>
+            <a
+              href="https://github.com/ArtemLapys/sverka-desktop/releases/latest/download/Sverka-arm64.dmg"
+              data-file="Sverka-arm64.dmg"
+              ><span>macOS<small>Apple Silicon · M1 и новее</small></span
+              ><strong
+                >DMG <svg><use href="#down" /></svg></strong
+            ></a>
+            <a
+              href="https://github.com/ArtemLapys/sverka-desktop/releases/latest/download/Sverka-x64.dmg"
+              data-file="Sverka-x64.dmg"
+              ><span>macOS<small>Intel</small></span
+              ><strong
+                >DMG <svg><use href="#down" /></svg></strong
+            ></a>
+            <a
+              href="https://github.com/ArtemLapys/sverka-desktop/releases/latest/download/Sverka-amd64.deb"
+              data-file="Sverka-amd64.deb"
+              ><span>Linux<small>Ubuntu, Debian · x64</small></span
+              ><strong
+                >DEB <svg><use href="#down" /></svg></strong
+            ></a>
+            <a
+              href="https://github.com/ArtemLapys/sverka-desktop/releases/latest/download/Sverka-x86_64.rpm"
+              data-file="Sverka-x86_64.rpm"
+              ><span>Linux<small>Fedora и совместимые · x64</small></span
+              ><strong
+                >RPM <svg><use href="#down" /></svg></strong
+            ></a>
+          </div>
+          <small
+            >Установщики без сертификата издателя и нотариального заверения Apple. Система может предупредить
+            о том, что разработчик неизвестен.</small
+          >
+        </div>
+      </section>
+      <section id="ideas" class="wrap ideas">
+        <div>
+          <div class="kicker">GitHub Issues</div>
+          <h2>Чего вам не хватает?</h2>
+          <p>
+            Предложите функцию или обсудите чужую идею во вкладке Issues. Описание и заголовок увидят все. Не
+            публикуйте ключи и данные компаний.
+          </p>
+          <a class="cta" href="https://github.com/ArtemLapys/sverka-desktop/issues/new?template=idea.yml"
+            >Предложить функцию ↗</a
+          >
+        </div>
+        <div class="list">
+          <h3>Предложения пользователей</h3>
+          <div id="issues" aria-live="polite"><p>Здесь появятся открытые предложения из GitHub.</p></div>
+          <a href="https://github.com/ArtemLapys/sverka-desktop/issues">Все обсуждения в Issues ↗</a>
+        </div>
+      </section>
+      <section class="wrap section about">
+        <div>
+          <div class="kicker">Исходный код</div>
+          <h2>Сверка на GitHub</h2>
+          <p>
+            Посмотрите, как программа обрабатывает книги и проверяет совпадения, изучите тесты или соберите
+            приложение самостоятельно.
+          </p>
+          <a href="https://github.com/ArtemLapys/sverka-desktop">ArtemLapys / sverka-desktop ↗</a>
+        </div>
+        <article>
+          <b
+            ><svg><use href="#shield" /></svg
+          ></b>
+          <h3>Условия лицензии</h3>
+          <p>
+            Используйте бесплатно дома и в организациях. Изменяйте с указанием авторства. Продажа исходной
+            программы запрещена. Свою версию можно продавать, если вы добавили новую функцию и указали в
+            программе автора оригинала — ArtemLapys.
+          </p>
+          <a href="https://github.com/ArtemLapys/sverka-desktop/blob/main/LICENSE.md">Прочитать лицензию ↗</a>
+        </article>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a href="#top" class="brand"><img src="logo.svg" width="30" height="30" alt="" />Сверка</a
+      ><small>© ArtemLapys · На снимках учебные данные</small><a href="#top">Наверх ↑</a>
+    </footer>
+    <dialog id="viewer"><button aria-label="Закрыть">×</button><img alt="" /></dialog>
+  </body>
+</html>
