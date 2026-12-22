@@ -1,0 +1,185 @@
+import { _electron } from 'playwright-core'
+import { mkdtempSync, mkdirSync, existsSync, readFileSync, copyFileSync } from 'node:fs'
+import { resolve, join } from 'node:path'
+import { tmpdir } from 'node:os'
+import assert from 'node:assert/strict'
+import ExcelJS from 'exceljs'
+const folder = mkdtempSync(join(tmpdir(), 'Сверка тест '))
+const actual = process.argv[2]
+if (!actual) copyFileSync('demo/input.xlsx', join(folder, 'input.xlsx'))
+const env = { ...process.env, SVERKA_TEST: folder }
+delete env.DADATA_API_KEY
+delete env.ELECTRON_RUN_AS_NODE
+mkdirSync('artifacts', { recursive: true })
+const launch = () =>
+  _electron.launch({
+    ...(actual ? { executablePath: resolve(actual) } : {}),
+    args: [...(actual ? [] : ['test/fixture.cjs']), '--user-data-dir=' + folder],
+    env,
+    timeout: 30000,
+  })
+const app = await launch()
+app.on('console', (m) => {
+  if (['warning', 'error'].includes(m.type())) console.log('electron', m.text().slice(0, 200))
+})
+const w = await app.firstWindow()
+w.setDefaultTimeout(7500)
+w.on('pageerror', (e) => console.log(e.message))
+w.on('console', (m) => {
+  if (['error', 'warning'].includes(m.type())) console.log('ui', m.text().slice(0, 250))
+})
+const button = (name) => w.getByRole('button', { name, exact: true }).first()
+const click = (name) => button(name).click()
+const shot = async (n) => {
+  await w.waitForTimeout(380)
+  await w.screenshot({ path: 'artifacts/' + n + '.png' })
+}
+try {
+  await button('Выбрать файл').waitFor()
+  await w.evaluate(() => document.fonts.ready)
+  await shot(actual ? 'packaged' : 'home')
+  await click('Сменить тему')
+  await shot('dark')
+  await click('Сменить тему')
+  assert.equal(await w.evaluate(() => typeof window.require), 'undefined')
+  assert.equal(await w.evaluate(async () => (await window.desktop.call('status')).value.limit), 10000)
+  assert.deepEqual(await w.evaluate(async () => (await window.desktop.call('history')).value), [])
+  if (!actual) {
+    await click('Выбрать файл')
+    await w.getByText('Предпросмотр', { exact: false }).first().waitFor()
+    await w.getByText('Считать файл российским', { exact: true }).first().click()
+    await shot('columns')
+    await click('Далее')
+    await shot('rules')
+    await click('Далее')
+    await button('Начать проверку в DaData').waitFor()
+    assert.equal(await app.evaluate(() => global.calls.length), 0)
+    await click('Подключить DaData')
+    await w.locator('input[type=password]').fill('fixture')
+    if (process.platform === 'win32') await w.getByText('Запомнить на этом устройстве').click()
+    await click('Проверить подключение')
+    await click('Готово')
+    if (process.platform === 'win32') assert.ok(!readFileSync(join(folder, 'key.bin')).includes('fixture'))
+    assert.deepEqual(await app.evaluate(() => global.calls), [
+      { query: '7707083893', count: 1, branch_type: 'MAIN' },
+    ])
+    await shot('plan')
+    await click('Начать проверку в DaData')
+    await w.getByText('Завершено', { exact: true }).first().waitFor({ timeout: 30000 })
+    await shot('results')
+    await w.getByText('ООО «Сигнал Демо»', { exact: true }).first().click()
+    await w.getByText(/Сравнение кандидатов/).waitFor()
+    await shot('review')
+    await w.locator('.candidate').first().click()
+    await click('Подтвердить')
+    await w.locator('dialog').waitFor({ state: 'hidden' })
+    await click('Экспорт в Excel')
+    await button('Сохранить копию').waitFor()
+    await shot('export')
+    const before = await app.evaluate(() => global.calls.length)
+    await click('Сохранить копию')
+    await w.getByText('Копия сохранена и проверена', { exact: false }).first().waitFor({ timeout: 10000 })
+    assert.equal(await app.evaluate(() => global.calls.length), before)
+    const b = new ExcelJS.Workbook()
+    await b.xlsx.readFile(join(folder, 'Результат проверки.xlsx'))
+    assert.equal(b.getWorksheet('Компании').getCell('C2').text, '9900995010')
+    assert.equal(b.getWorksheet('Компании').getCell('C4').text, '')
+    assert.equal(b.getWorksheet('Компании').getCell('H5').text, 'Да')
+    console.log(
+      'UI OK',
+      before,
+      'mock calls,',
+      b.worksheets.map((s) => s.name),
+    )
+  } else {
+    const b = new ExcelJS.Workbook()
+    b.addWorksheet('Коды').addRows([
+      ['ОКВЭД', 'ID'],
+      ['62.01', 0],
+      ['01.11', 1],
+    ])
+    const input = join(folder, 'Тест кодов.xlsx')
+    const output = join(folder, 'Результат.xlsx')
+    await b.xlsx.writeFile(input)
+    await app.evaluate(
+      ({ dialog }, { input, output }) => {
+        dialog.showOpenDialog = async () => ({ filePaths: [input] })
+        dialog.showSaveDialog = async () => ({ filePath: output })
+      },
+      { input, output },
+    )
+    await click('Выбрать файл')
+    await click('Далее')
+    await click('Далее')
+    await click('Определить отрасли')
+    await w.getByText('Завершено', { exact: true }).waitFor()
+    await click('Экспорт в Excel')
+    await click('Сохранить копию')
+    await w.getByText('Копия сохранена и проверена', { exact: false }).first().waitFor()
+    const result = new ExcelJS.Workbook()
+    await result.xlsx.readFile(output)
+    assert.ok(result.worksheets[0].getRow(2).values.includes('Информация и связь'))
+    console.log('Packaged OK, offline XLSX import, classification, export')
+  }
+} catch (e) {
+  await shot('error')
+  console.log((await w.locator('body').innerText()).slice(-800))
+  throw e
+} finally {
+  await app.close()
+}
+if (!actual) {
+  const second = await launch()
+  try {
+    const page = await second.firstWindow()
+    page.setDefaultTimeout(7500)
+    await page.getByText('input.xlsx', { exact: true }).first().click()
+    await page.getByRole('heading', { name: 'Результаты проверки' }).waitFor()
+    await page.getByText('Завершено', { exact: true }).waitFor()
+    const r = await page.evaluate(async () => (await window.desktop.call('detail', 4)).value)
+    assert.equal(r.row.action.kind, 'accept')
+    assert.equal(await second.evaluate(() => global.calls.length), 0)
+    if (process.platform === 'win32') {
+      assert.equal(await page.evaluate(async () => (await window.desktop.call('status')).value.ready), true)
+      await page.evaluate(() => window.desktop.call('forget'))
+      assert.equal(existsSync(join(folder, 'key.bin')), false)
+    }
+    console.log('Restore OK, no new requests')
+  } finally {
+    await second.close()
+  }
+  copyFileSync('demo/example.xlsx', join(folder, 'input.xlsx'))
+  const third = await launch()
+  try {
+    const page = await third.firstWindow()
+    page.setDefaultTimeout(7500)
+    await page.getByText('input.xlsx', { exact: true }).first().click()
+    await page
+      .getByText(/Книга или версия правил изменилась/)
+      .first()
+      .waitFor()
+    const s = await page.evaluate(async () => window.desktop.call('resume', 120))
+    assert.ok(s.error)
+    const r = await page.evaluate(async () =>
+      window.desktop.call('exportPlan', {
+        policy: 'view',
+        report: 'short',
+        manual: false,
+        scores: false,
+        separate: true,
+      }),
+    )
+    assert.deepEqual(r.value.sheets, ['Результаты', 'Итоги'])
+    await third.evaluate(
+      ({ dialog }, out) => {
+        dialog.showSaveDialog = async () => ({ filePath: out })
+      },
+      join(folder, 'Из снимка.xlsx'),
+    )
+    assert.ok((await page.evaluate((token) => window.desktop.call('save', token), r.value.token)).value)
+    assert.equal(await third.evaluate(() => global.calls.length), 0)
+    console.log('Changed workbook detected, separate report OK')
+  } finally {
+    await third.close()
+  }
+}

@@ -1,0 +1,108 @@
+import { z } from 'zod'
+import { fields } from './model'
+const str = z.string().max(512),
+  yes = z.boolean(),
+  row = z.int().min(1).max(1048576),
+  budget = z.int().min(1).max(100000000)
+const map = z.partialRecord(z.enum(Object.keys(fields)), z.int().min(1).max(16384))
+const file = { sheet: str, header: row, map }
+const config = z.strictObject({
+  ...file,
+  russian: yes,
+  visible: yes,
+  trial: yes,
+  exact: yes,
+  indirect: yes,
+  pairs: yes,
+  byNumber: yes,
+  also: yes,
+  getCode: yes.default(true),
+  getIndustry: yes.default(true),
+  onlyInn: yes.default(false),
+  local: yes,
+  budget,
+  persist: yes,
+  log: z.enum(['off', 'summary', 'events']),
+})
+const none = z.undefined()
+export const schema = {
+  status: none,
+  profile: none,
+  credentials: z.strictObject({ key: str, remember: yes }),
+  forget: none,
+  settings: z.strictObject({ limit: budget, days: z.int().min(1).max(365) }),
+  open: none,
+  drop: z
+    .string()
+    .max(32000)
+    .regex(/\.xlsx$/i),
+  chooseRules: none,
+  preview: z.strictObject({ sheet: str, header: row.optional(), dictionary: yes }),
+  csv: z.strictObject({
+    delimiter: z.enum([';', ',', '\t', '|']),
+    encoding: z.enum(['utf-8', 'windows-1251']),
+  }),
+  dictionary: z.strictObject(file),
+  classify: z.strictObject({ custom: yes, apply: yes }),
+  hints: str,
+  plan: config,
+  start: config,
+  pause: none,
+  stop: none,
+  resume: budget,
+  cache: none,
+  history: none,
+  restore: z.uuid(),
+  removal: z.uuid(),
+  remove: z.strictObject({ id: z.uuid(), token: z.uuid() }),
+  findInn: z.string().regex(/^(?:\d{10}|\d{12})$/),
+  clear: none,
+  discard: none,
+  page: z.strictObject({
+    query: str,
+    filter: str,
+    sort: z.enum([
+      'n',
+      'name',
+      'id',
+      'inn',
+      'proposal',
+      'newInn',
+      'confidence',
+      'code',
+      'industry',
+      'status',
+      'reason',
+      'source',
+      'state',
+      'city',
+      'manual',
+    ]),
+    desc: yes,
+    offset: z.int().min(0).max(1048576),
+  }),
+  detail: row,
+  search: z.strictObject({ n: row, q: str }),
+  cancelSearch: none,
+  decide: z.strictObject({
+    n: row,
+    kind: z.enum(['accept', 'skip', 'edit', 'undo']),
+    index: z.int().min(-1).max(1000),
+    group: yes,
+    code: str,
+    industry: str,
+    comment: str,
+  }),
+  exportPlan: z.strictObject({
+    policy: z.enum(['sure', 'both', 'view']),
+    report: z.enum(['short', 'standard', 'full']),
+    manual: yes,
+    scores: yes,
+    separate: yes,
+  }),
+  save: z.uuid(),
+  saveLog: none,
+  stats: none,
+}
+export type Cmd = keyof typeof schema
+export type Params<K extends Cmd> = z.infer<(typeof schema)[K]>

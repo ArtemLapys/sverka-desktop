@@ -1,0 +1,245 @@
+[
+  {
+    "row": 2,
+    "id": "T-01",
+    "confidence": "Уверен",
+    "hundred": false,
+    "newInn": "9900995010",
+    "newName": null,
+    "reason": "Один ИНН у организации и её филиала"
+  },
+  {
+    "row": 3,
+    "id": "T-02",
+    "confidence": "Предварительно",
+    "hundred": false,
+    "newInn": "9900995010",
+    "newName": null,
+    "reason": "Название без правовой формы"
+  },
+  {
+    "row": 4,
+    "id": "T-03",
+    "confidence": "Не уверен",
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "Два действующих тёзки в разных городах"
+  },
+  {
+    "row": 5,
+    "id": "T-04",
+    "confidence": "Уверен",
+    "hundred": true,
+    "newInn": null,
+    "newName": "ООО \"МАЯК СЕВЕРА ДЕМО\"",
+    "reason": "Поиск названия по исходному ИНН"
+  },
+  {
+    "row": 6,
+    "id": "T-05",
+    "confidence": "Уверен",
+    "hundred": true,
+    "newInn": null,
+    "newName": null,
+    "reason": "Исходная пара совпала"
+  },
+  {
+    "row": 7,
+    "id": "T-06",
+    "confidence": "Не уверен",
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "Название и исходный ИНН относятся к разным лицам"
+  },
+  {
+    "row": 8,
+    "id": "T-07",
+    "confidence": "Предварительно",
+    "hundred": false,
+    "newInn": "0700995055",
+    "newName": "ООО \"ЗЕЛЁНЫЙ ПАРК ДЕМО\"",
+    "reason": "У числа мог потеряться ноль"
+  },
+  {
+    "row": 9,
+    "id": "T-08",
+    "confidence": "Не уверен",
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "Текст из девяти цифр. Молча дополнять нельзя"
+  },
+  {
+    "row": 10,
+    "id": "T-09",
+    "confidence": "Уверен",
+    "hundred": true,
+    "newInn": null,
+    "newName": "ИП Учебный Демо Примерович",
+    "reason": "ИНН ИП из 12 цифр"
+  },
+  {
+    "row": 11,
+    "id": "T-10",
+    "confidence": "Предварительно",
+    "hundred": false,
+    "newInn": "9900995010",
+    "newName": null,
+    "reason": "Опечатка в названии"
+  },
+  {
+    "row": 12,
+    "id": "T-11",
+    "confidence": "Не уверен",
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "Номер 12 отличается от номера 2"
+  },
+  {
+    "row": 13,
+    "id": "T-12",
+    "confidence": "Предварительно",
+    "hundred": false,
+    "newInn": "9900995080",
+    "newName": null,
+    "reason": "Расшифровка и сверка по ОГРН"
+  },
+  {
+    "row": 14,
+    "id": "T-13",
+    "confidence": "Не уверен",
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "Противоречие правовых форм"
+  },
+  {
+    "row": 15,
+    "id": "T-14",
+    "confidence": "Предварительно",
+    "hundred": false,
+    "newInn": "9900995010",
+    "newName": null,
+    "reason": "Названа головная организация"
+  },
+  {
+    "row": 16,
+    "id": "T-15",
+    "confidence": "Не уверен",
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "Только профсоюз в выдаче"
+  },
+  {
+    "row": 17,
+    "id": "T-16",
+    "confidence": "Предварительно",
+    "hundred": false,
+    "newInn": "9900995010",
+    "newName": "ООО \"МАЯК СЕВЕРА ДЕМО\"",
+    "reason": "В B записан ОГРН"
+  },
+  {
+    "row": 18,
+    "id": "T-17",
+    "confidence": "Уверен",
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "C уже заполнено. Сохранить исходное значение"
+  },
+  {
+    "row": 19,
+    "id": "T-18",
+    "confidence": "Не уверен",
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "Заглушка"
+  },
+  {
+    "row": 20,
+    "id": "T-19",
+    "confidence": null,
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "Пустые A и B. Сохранить строку без проверки"
+  },
+  {
+    "row": 21,
+    "id": "T-01",
+    "confidence": "Уверен",
+    "hundred": false,
+    "newInn": "9900995010",
+    "newName": null,
+    "reason": "Повтор названия и ID. Отдельная исходная строка"
+  },
+  {
+    "row": 22,
+    "id": "T-21",
+    "confidence": "Уверен",
+    "hundred": true,
+    "newInn": null,
+    "newName": "АО \"ДЕМОЛИНИЯ\"",
+    "reason": "Вместо названия повторён ИНН"
+  },
+  {
+    "row": 23,
+    "id": "T-22",
+    "confidence": "Не уверен",
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "Неверная контрольная цифра"
+  },
+  {
+    "row": 24,
+    "id": "T-23",
+    "confidence": "Уверен",
+    "hundred": true,
+    "newInn": "9900995010",
+    "newName": null,
+    "reason": "Один ИНН явно указан в названии"
+  },
+  {
+    "row": 25,
+    "id": "T-24",
+    "confidence": "Не уверен",
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "Нет записи в тестовой базе"
+  },
+  {
+    "row": 26,
+    "id": "T-25",
+    "confidence": "Предварительно",
+    "hundred": false,
+    "newInn": "9900995115",
+    "newName": null,
+    "reason": "Один тёзка действует, второй ликвидирован"
+  },
+  {
+    "row": 27,
+    "id": "T-26",
+    "confidence": "Предварительно",
+    "hundred": false,
+    "newInn": "9900995130",
+    "newName": null,
+    "reason": "Вариант написания кириллицей"
+  },
+  {
+    "row": 28,
+    "id": "T-27",
+    "confidence": "Не уверен",
+    "hundred": false,
+    "newInn": null,
+    "newName": null,
+    "reason": "В названии два разных ИНН"
+  }
+]
