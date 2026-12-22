@@ -1,0 +1,21 @@
+name: Предложить функцию
+description: Расскажите, что сделало бы работу со «Сверкой» удобнее
+title: "[Идея] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: "Публикации видны всем. Заголовок может появиться на сайте проекта. Не добавляйте ключи, рабочие файлы и персональные данные."
+  - type: textarea
+    id: need
+    attributes:
+      label: Какую задачу вы решаете?
+      placeholder: Опишите типичный пример без реальных данных
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Что должна уметь программа?
+    validations:
+      required: true

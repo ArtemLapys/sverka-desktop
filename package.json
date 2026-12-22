@@ -1,12 +1,12 @@
 {
   "name": "sverka-desktop",
   "productName": "Сверка",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "homepage": "https://github.com/ArtemLapys/sverka-desktop",
   "description": "Проверка компаний, ИНН и ОКВЭД через DaData",
-  "author": "Сверка",
-  "license": "UNLICENSED",
+  "author": "ArtemLapys",
+  "license": "SEE LICENSE IN LICENSE.md",
   "main": "dist/main.cjs",
   "scripts": {
     "build": "npm run check && node scripts/build.mjs && vite build",
@@ -57,7 +57,7 @@
       "dist/**/*",
       "package.json"
     ],
-    "extraResources": [{"from":"docs/USER.md","to":"USER.md"},{"from":"docs/Sverka-Guide.pdf","to":"Sverka-Guide.pdf"}],
+    "extraResources": [{"from":"LICENSE.md","to":"LICENSE.md"},{"from":"docs/USER.md","to":"USER.md"},{"from":"docs/Sverka-Guide.pdf","to":"Sverka-Guide.pdf"}],
     "artifactName": "Sverka-${arch}.${ext}",
     "win": {
       "icon": "assets/icon.ico",

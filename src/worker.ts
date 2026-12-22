@@ -241,10 +241,18 @@ async function command(cmd: string, d: any, account: string, used: number) {
     case 'cancelSearch':
       current?.cancelSearch()
       return
+    case 'refreshActivities': {
+      const job = active()
+      if (!account) throw Error('Подключите DaData для обновления кодов.')
+      if (job.meta.id !== d.id || job.pendingActivities().size !== d.count)
+        throw Error('Список ИНН изменился. Повторите сверку.')
+      job.meta.account = account
+      return job.refreshActivities()
+    }
     case 'search':
     case 'decide': {
       const j = active()
-      if (cmd === 'search' || d.kind === 'accept') {
+      if (cmd === 'search') {
         if (!account) throw Error('Подключите DaData для проверки реквизитов.')
         j.meta.account = account
       }

@@ -86,6 +86,7 @@ export const schema = {
   detail: row,
   search: z.strictObject({ n: row, q: str }),
   cancelSearch: none,
+  refreshActivities: z.strictObject({ id: z.uuid(), count: row }),
   decide: z.strictObject({
     n: row,
     kind: z.enum(['accept', 'skip', 'edit', 'undo']),

@@ -2,6 +2,10 @@ import { basename } from 'node:path'
 import { setImmediate as tick } from 'node:timers/promises'
 import {
   chosen,
+  acceptedByUser,
+  confirmed,
+  confidenceOf,
+  certainOf,
   orgStatus,
   manual,
   maybe,
@@ -21,9 +25,9 @@ import {
 } from '../model'
 import { hash, Failure, byId, type Call } from './api'
 import { activity, validCode } from './industry'
-import { buildIndex, identifier } from './legacy.js'
+import { buildIndex, identifier, validInn } from './legacy.js'
 import abbreviations from './aliases.json'
-import { resolve, verify } from './resolve'
+import { resolve } from './resolve'
 import { rank, identity } from './match'
 import { unsafe } from './input'
 import type { Meta, Store } from './store'
@@ -46,15 +50,16 @@ export function stats(rows: Row[]) {
   }
   for (const r of rows) {
     if (r.state === 'Пропущено') s.skipped++
-    if (r.state === 'Ошибка') s.errors++
+    if (r.state === 'Ошибка' && !acceptedByUser(r)) s.errors++
     if (manual(r)) s.manual++
-    if (r.state !== 'Готово') continue
+    if (r.state !== 'Готово' && !acceptedByUser(r)) continue
     s.done++
-    if (r.result.confidence === sure) s.sure++
-    if (r.result.confidence === maybe) s.maybe++
-    if (r.result.confidence === unsure) s.unsure++
-    if (r.result.certain) s.certain++
-    if (r.result.conflict || r.activity?.choices) s.conflicts++
+    const confidence = confidenceOf(r)
+    if (confidence === sure || confidence === confirmed) s.sure++
+    if (confidence === maybe) s.maybe++
+    if (confidence === unsure) s.unsure++
+    if (certainOf(r)) s.certain++
+    if ((r.result.conflict && !acceptedByUser(r)) || r.activity?.choices) s.conflicts++
     if (!r.activity?.code) s.noCode++
     if (r.activity?.status === 'Код не найден в справочнике') s.noRule++
     if (r.number && r.title && r.result.confidence) s.pairs++
@@ -75,15 +80,15 @@ function display(r: Row): Display {
     newInn: c?.inn || '',
     code: a?.code || '',
     industry: a?.title || '',
-    confidence: d.confidence || '',
-    certain: !!d.certain,
-    reason: [d.reason, a?.warning].filter(Boolean).join(' · '),
+    confidence: confidenceOf(r) || '',
+    certain: certainOf(r),
+    reason: [acceptedByUser(r) ? manual(r) : d.reason, a?.warning].filter(Boolean).join(' · '),
     source: [a?.source, d.cached ? 'Кэш' : ''].filter(Boolean).join(' · '),
     status: orgStatus(c || d.owner),
-    state: r.state,
+    state: acceptedByUser(r) ? 'Готово' : r.state,
     manual: manual(r),
     options: d.options.length,
-    conflict: !!d.conflict,
+    conflict: !acceptedByUser(r) && !!d.conflict,
     problem: !!r.problem,
     rule: a?.status || '',
     changed: !!r.changed,
@@ -102,6 +107,8 @@ export const matches = (r: Display, f: string) => {
           r.rule === 'Код не найден в справочнике' ||
           r.state === 'Ошибка')
       )
+    case sure:
+      return r.confidence === sure || r.confidence === confirmed
     case '100% по ИНН':
       return r.certain
     case 'Конфликт':
@@ -155,12 +162,69 @@ export class Job {
     public notify: (s: Summary) => void = () => {},
     public aliases: Record<string, string[]> = abbreviations,
   ) {}
+  pendingActivities() {
+    const groups = new Map<string, Row[]>()
+    const c = this.meta.config
+    if (c.local || (!c.getCode && !c.getIndustry)) return groups
+    for (const row of this.rows) {
+      const a = row.action
+      if (a?.kind !== 'accept' || !a.selected || a.refresh !== 'pending') continue
+      const inn = a.selected.inn
+      if (!groups.has(inn)) groups.set(inn, [])
+      groups.get(inn)!.push(row)
+    }
+    return groups
+  }
+  async refreshActivities() {
+    if (this.running) throw Error('Сначала поставьте проверку на паузу.')
+    const groups = this.pendingActivities()
+    let updated = 0
+    try {
+      for (const [inn, rows] of groups) {
+        const answer = await this.lookup('findById', byId(inn), true, true)
+        if (answer.partial) continue
+        this.store.transaction(() => {
+          for (const row of rows) {
+            const action = row.action!,
+              card = action.selected!
+            const matches = answer.cards.filter(
+              (c) => c.inn === inn && c.branch !== 'BRANCH' && (!card.ogrn || c.ogrn === card.ogrn),
+            )
+            if (matches.length !== 1) continue
+            const fresh = matches[0]
+            const previous = row.activity
+            row.action = {
+              ...action,
+              refresh: 'done',
+              selected: {
+                ...card,
+                okved: fresh.okved,
+                okvedType: fresh.okvedType,
+                okveds: fresh.okveds,
+                date: fresh.date,
+              },
+            }
+            row.activity = activity(row, this.meta.dict, undefined, this.meta.config)
+            row.changed = row.activity.code !== previous?.code || row.activity.title !== previous?.title
+            this.store.put(this.meta, row)
+            updated++
+          }
+        })
+      }
+    } finally {
+      this.publish(true)
+    }
+    return { updated, remaining: this.pendingActivities().size }
+  }
   summary(): Summary {
+    const groups = this.pendingActivities()
     const s = stats(this.rows),
       m = this.meta,
       elapsed = Date.now() - this.start
     return {
       ...s,
+      pendingInns: groups.size,
+      pendingRows: [...groups.values()].reduce((sum, list) => sum + list.length, 0),
       id: m.id,
       file: basename(m.path),
       sheet: m.config.sheet,
@@ -200,7 +264,7 @@ export class Job {
       for (const r of this.rows) this.store.put(this.meta, r)
     })
   }
-  async lookup(method: Method, body: Query, manual = false): Promise<Answer> {
+  async lookup(method: Method, body: Query, manual = false, fresh = false): Promise<Answer> {
     const m = this.meta
     if (!manual && this.paused) throw new Failure('PAUSE', 'Приостановлено')
     const k = hash(
@@ -211,9 +275,9 @@ export class Job {
         { ...body, query: body.query.trim().replace(/\s+/g, ' ').toUpperCase() },
       ]),
     )
-    if (this.bad.has(k)) throw this.bad.get(k)
+    if (!fresh && this.bad.has(k)) throw this.bad.get(k)
     const old = this.cache.get(k) || (m.config.persist ? this.store.get(m.id, k) : undefined)
-    if (old) {
+    if (!fresh && old) {
       m.hits++
       return { ...old, cached: true }
     }
@@ -415,9 +479,10 @@ export class Job {
     if (kind === 'accept') {
       const selected = this.detail(n).options[index]
       if (!selected) throw Error('Выберите кандидата.')
-      const checked = await verify(selected, (m, b) => this.lookup(m, b, true))
-      if (!checked) throw Error('Реквизиты изменились или не подтверждены. Уточните поиск.')
-      action = { kind, selected: checked, comment, code: r.action?.code, industry: r.action?.industry }
+      if (!validInn(selected.inn)) throw Error('У выбранной компании некорректный ИНН. Уточните поиск.')
+      // Store a plain card. A local decision never triggers a network lookup.
+      const { activity: _activity, ...card } = selected
+      action = { kind, selected: card, comment }
     }
     if (kind === 'edit') {
       if (code && !validCode(code)) throw Error('Выберите допустимый код ОКВЭД-2.')
@@ -427,7 +492,17 @@ export class Job {
     const targets = group && kind === 'accept' ? [r, ...this.duplicates(r)] : [r]
     this.store.transaction(() => {
       for (const t of targets) {
-        t.action = action
+        if (action?.kind === 'accept' && action.selected) {
+          const c = this.meta.config,
+            inn = action.selected.inn
+          const same =
+            t.action?.kind === 'accept' &&
+            t.action.selected?.inn === inn &&
+            t.action.selected.ogrn === action.selected.ogrn
+          const original = t.result.selected?.inn || (t.kind === 'ИНН' ? t.number : '')
+          const changed = original !== inn && !c.local && (c.getCode || c.getIndustry)
+          t.action = same ? { ...t.action, comment } : { ...action, refresh: changed ? 'pending' : undefined }
+        } else t.action = action
         t.activity = activity(t, this.meta.dict, undefined, this.meta.config)
         this.store.put(this.meta, t)
       }

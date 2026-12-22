@@ -1,5 +1,6 @@
 export const version = '2.0.0'
 export const classifier = 'ОК 029-2014 · изм. 92/2026'
+export const confirmed = 'Уверен. Подтверждено пользователем'
 export const sure = 'Уверен',
   maybe = 'Предварительно',
   unsure = 'Не уверен'
@@ -21,7 +22,7 @@ export const fields = {
   id: 'ID',
   code: 'ОКВЭД',
   industry: 'Отрасль',
-  newInn: 'Добавить ИНН',
+  newInn: 'Добавлено ИНН',
   newName: 'Добавить название',
   codeState: 'Статус ОКВЭД',
   confidence: 'Уверенность',
@@ -78,7 +79,7 @@ export type Output = {
 export const defaults: Output = {
   policy: 'sure',
   report: 'standard',
-  manual: false,
+  manual: true,
   scores: false,
   separate: false,
 }
@@ -146,6 +147,7 @@ export type Classification = { title: string; rule: string; status: string; choi
 export type Activity = Classification & { code: string; codeState: string; source: string; warning: string }
 export type Action = {
   kind?: 'accept' | 'skip'
+  refresh?: 'pending' | 'done'
   selected?: Card
   code?: string
   industry?: string
@@ -194,6 +196,8 @@ export type Stats = {
   pairs: number
 }
 export type Summary = Stats & {
+  pendingInns?: number
+  pendingRows?: number
   id: string
   file: string
   sheet: string
@@ -314,6 +318,9 @@ export const filters = [
 export function letters(n: number): string {
   return n ? letters(Math.floor((n - 1) / 26)) + String.fromCharCode(65 + ((n - 1) % 26)) : ''
 }
+export const acceptedByUser = (r: Row) => r.action?.kind === 'accept' && !!r.action.selected
+export const confidenceOf = (r: Row) => (acceptedByUser(r) ? confirmed : r.result.confidence)
+export const certainOf = (r: Row) => acceptedByUser(r) || !!r.result.certain
 export const chosen = (r: Row) =>
   r.action?.kind === 'skip' ? undefined : (r.action?.selected ?? r.result.selected)
 export const manual = (r: Row) =>

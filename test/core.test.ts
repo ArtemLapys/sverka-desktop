@@ -522,6 +522,61 @@ test('Фильтрация и сортировка не переставляют
   assert.equal(out.grid.get(21)?.get(3)?.value, one)
   assert.equal(job.rows[0].n, 2)
 })
+test('Ручное подтверждение локально, один новый запрос на изменённый ИНН, восстановление и отмена', async () => {
+  const b = await new Book('demo/input.xlsx').open()
+  const { job, store, calls, remote } = setup(b)
+  await job.run()
+  const before = calls.length
+  const count = job.summary().sure
+  await job.decide(2, 'accept', 0, false, '', '', '')
+  assert.equal(job.summary().pendingInns, 0)
+  await job.decide(4, 'accept', 0, false, '', '', '')
+  assert.equal(job.summary().sure, count + 1)
+  assert.equal(job.summary().certain, 7)
+  assert.equal(job.row(4).activity?.code, '')
+  const page = job.page({ sort: 'n', query: '', desc: false, filter: 'Уверен', offset: 0 })
+  assert.ok(page.rows.find((r) => r.n === 4)?.certain)
+  assert.equal(calls.length, before)
+  const saved = store.open(job.meta.id)
+  const j = new Job(saved.meta, saved.rows, store, remote)
+  assert.equal(j.summary().pendingInns, 1)
+  const target = j.row(4)
+  const other = j.row(21)
+  other.action = target.action
+  assert.equal(j.summary().pendingRows, 2)
+  const inn = target.action!.selected!.inn
+  await j.lookup('findById', byId(inn), true)
+  const prior = calls.length
+  assert.deepEqual(await j.refreshActivities(), { updated: 2, remaining: 0 })
+  assert.equal(calls.length, prior + 1)
+  assert.equal(calls.at(-1).query, inn)
+  assert.equal(j.row(4).activity?.code, '62.01')
+  assert.equal(j.row(4).activity?.title, 'Информация и связь')
+  await j.refreshActivities()
+  assert.equal(calls.length, prior + 1)
+  await j.decide(4, 'undo', 0, false, '', '', '')
+  assert.equal(j.row(4).result.confidence, unsure)
+  assert.equal(j.summary().pendingInns, 0)
+})
+test('Без отраслей и кодов не запрашиваем подтверждённый ИНН. При ошибке обновления оставляем его в очереди', async () => {
+  const b = await new Book('demo/input.xlsx').open()
+  const { job, calls } = setup(b, { getCode: false, getIndustry: false })
+  await job.run()
+  const before = calls.length
+  await job.decide(4, 'accept', 0, false, '', '', '')
+  assert.equal(job.summary().pendingInns, 0)
+  assert.equal(report(job, b, defaults).grid.get(4)?.get(3)?.value, '9900995027')
+  assert.equal(calls.length, before)
+  job.meta.config.getCode = true
+  await job.decide(4, 'accept', 1, false, '', '', '')
+  job.remote = async () => {
+    throw Error('offline')
+  }
+  await assert.rejects(job.refreshActivities(), /offline/)
+  assert.equal(job.summary().pendingInns, 1)
+  await job.decide(4, 'undo', 0, false, '', '', '')
+  assert.equal(job.summary().pendingInns, 0)
+})
 test('Девять режимов XLSX, ручная замена и отмена, независимость переноса и отчёта', async () => {
   const b = await new Book('demo/input.xlsx').open(),
     { job, calls } = setup(b)
@@ -544,7 +599,9 @@ test('Девять режимов XLSX, ручная замена и отмен�
       assert.equal(s.getCell('C8').text, policy === 'both' ? '0700995055' : '')
       assert.equal(s.getCell('C18').text, 'Заполнено вручную')
       assert.equal(s.getCell('E2').text, 'Контроль сохранения')
-      assert.equal(s.getCell('G4').text, unsure)
+      assert.equal(s.getCell('C1').text, 'Добавлено ИНН')
+      assert.equal(s.getCell('G4').text, 'Уверен. Подтверждено пользователем')
+      assert.equal(s.getCell('H4').text, 'Да')
       assert.equal(s.getCell('H5').text, 'Да')
       assert.equal(s.getCell('H8').text, '')
       if (level !== 'short') assert.equal(s.getCell('J7').text, one)

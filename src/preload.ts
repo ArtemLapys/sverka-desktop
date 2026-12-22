@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 const commands = new Set(
-  'status guide tariff profile credentials forget settings open chooseRules preview csv dictionary classify hints plan start pause stop resume cache history restore removal remove findInn clear discard page detail search cancelSearch decide exportPlan save saveLog stats'.split(
+  'status guide tariff profile credentials forget settings open chooseRules preview csv dictionary classify hints plan start pause stop resume cache history restore removal remove findInn clear discard page detail search cancelSearch refreshActivities decide exportPlan save saveLog stats'.split(
     ' ',
   ),
 )

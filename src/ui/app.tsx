@@ -701,6 +701,9 @@ function Help() {
   return (
     <>
       <Head title="Справка" sub="Как проверить книгу и разобрать спорные совпадения" />
+      <small>
+        Автор исходной программы «Сверка» — ArtemLapys. Условия использования приведены в LICENSE.md.
+      </small>
       <section className="panel help">
         {[
           [
@@ -725,11 +728,11 @@ function Help() {
           ],
           [
             'Разберите результат',
-            '«Уверен» означает подтверждённые реквизиты. «Предварительно» требует проверки отличий. При «Не уверен» выберите организацию вручную. Отметка «100% по ИНН» относится только к исходному номеру и автоматической карточке.',
+            '«Уверен» означает подтверждённые реквизиты. «Предварительно» требует проверки отличий. При «Не уверен» выберите организацию вручную. При ручном подтверждении рядом с оценкой появится «Подтверждено пользователем», а в «100% по ИНН» — «Да».',
           ],
           [
             'Сохраните копию',
-            'Проверьте число изменений. Одобренные вручную предложения переносятся по отдельной галочке. При паузе доступен частичный отчёт. Для повторной выгрузки откройте задание из истории.',
+            'Проверьте число изменений. Подтверждённые ИНН переносятся в «Добавлено ИНН». Для обновления ОКВЭД и отраслей по изменённым ИНН подтвердите запросы перед выходом из результатов. При паузе доступен частичный отчёт. Для повторной выгрузки откройте задание из истории.',
           ],
         ].map(([t, p], i) => (
           <div className="flex" key={t}>
@@ -831,8 +834,59 @@ function App() {
   useEffect(() => {
     main.current?.scrollTo(0, 0)
   }, [page])
+  const [leaving, leave] = useState<{ next: () => void }>()
+  const [updating, updateCodes] = useState(false),
+    [problem, reportProblem] = useState('')
+  const canExit = useRef(false)
+  const pending = page === 'Результаты' && !!job?.pendingInns
+  function guard(next: () => void) {
+    if (!pending) return next()
+    reportProblem('')
+    leave({ next })
+  }
+  useEffect(() => {
+    if (!pending && !updating) return
+    function before(e: BeforeUnloadEvent) {
+      if (canExit.current) return
+      e.preventDefault()
+      e.returnValue = false
+      if (!updating)
+        guard(() => {
+          canExit.current = true
+          window.close()
+        })
+    }
+    window.addEventListener('beforeunload', before)
+    return () => window.removeEventListener('beforeunload', before)
+  }, [pending, updating])
   function go(p: Page) {
-    navigate(p)
+    if (p === page) return
+    guard(() => navigate(p))
+  }
+  function proceed() {
+    leave(undefined)
+    leaving?.next()
+  }
+  async function recheck() {
+    if (!job || !job.pendingInns || updating) return
+    updateCodes(true)
+    reportProblem('')
+    try {
+      const answer = await call('refreshActivities', { id: job.id, count: job.pendingInns })
+      if (answer.remaining) {
+        reportProblem(
+          'Для части ИНН не найдена однозначная запись. Повторите запрос или продолжите без обновления оставшихся строк.',
+        )
+        return
+      }
+      toast('Данные обновлены. Строк — ' + answer.updated)
+      proceed()
+    } catch (e) {
+      reportProblem((e as Error).message)
+    } finally {
+      updateCodes(false)
+      refresh()
+    }
   }
   function safe(name: string, run: () => void) {
     if (job?.running) {
@@ -843,22 +897,24 @@ function App() {
     else run()
   }
   function open(f?: File, mode?: 'local' | 'inn') {
-    safe('Открыть другой файл', async () => {
-      const p = await call<Preview>(f ? 'drop' : 'open', f, 'Читаем книгу Excel')
-      if (!p) return
-      configure({
-        ...initial,
-        local: mode === 'local',
-        onlyInn: mode === 'inn',
-        getCode: !mode,
-        getIndustry: mode !== 'inn',
-        sheet: p.sheet,
-        map: p.map,
-        header: p.header,
-      })
-      setPreview(p)
-      go('Новая проверка')
-    })
+    guard(() =>
+      safe('Открыть другой файл', async () => {
+        const p = await call<Preview>(f ? 'drop' : 'open', f, 'Читаем книгу Excel')
+        if (!p) return
+        configure({
+          ...initial,
+          local: mode === 'local',
+          onlyInn: mode === 'inn',
+          getCode: !mode,
+          getIndustry: mode !== 'inn',
+          sheet: p.sheet,
+          map: p.map,
+          header: p.header,
+        })
+        setPreview(p)
+        navigate('Новая проверка')
+      }),
+    )
   }
   function restore(s: Summary) {
     if (s.id === job?.id) {
@@ -1023,6 +1079,47 @@ function App() {
         )}
         {task === 'new' && <NewTask close={() => chooseTask(undefined)} lookup={() => chooseTask('inn')} />}
         {task === 'inn' && <InnLookup close={() => chooseTask(undefined)} />}
+        {leaving && job && (
+          <Modal
+            title={job.getIndustry ? 'Обновить ОКВЭД и отрасли?' : 'Обновить ОКВЭД?'}
+            close={() => {
+              if (!updating) leave(undefined)
+            }}
+          >
+            <p>
+              Вы изменили ИНН или выбрали компанию для строк без совпадения. Старые коды могут относиться к
+              другой организации.
+            </p>
+            <Note>
+              Строк к обновлению — {fmt(job.pendingRows || 0)}. Уникальных ИНН — {fmt(job.pendingInns || 0)}.
+              В DaData отправим только эти ИНН, по одному запросу на номер. Повторные попытки учитываются в
+              лимите.{job.getIndustry && ' Отрасли пересчитаем на компьютере.'}
+            </Note>
+            <p>
+              Без обновления подтверждённые ИНН сохранятся. В этих строках не будет нового кода из DaData.
+            </p>
+            {problem && <Note warn>{problem}</Note>}
+            {!conn.ready && <button onClick={() => connect(true)}>Подключить DaData</button>}
+            <div className="actions wrapGap">
+              <Action
+                reason={updating ? 'Дождитесь завершения запросов.' : ''}
+                onClick={() => leave(undefined)}
+              >
+                Назад
+              </Action>
+              <Action reason={updating ? 'Дождитесь завершения запросов.' : ''} onClick={proceed}>
+                Без обновления
+              </Action>
+              <Action
+                className="primary"
+                reason={updating ? 'Выполняются запросы.' : !conn.ready ? 'Сначала подключите DaData.' : ''}
+                onClick={recheck}
+              >
+                {updating ? 'Обновляем…' : 'Запросить в DaData'}
+              </Action>
+            </div>
+          </Modal>
+        )}
         {dialog && <Connect close={() => connect(false)} />}
         {busy && (
           <div className="overlay">

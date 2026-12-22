@@ -117,37 +117,43 @@ export function activity(
   card?: Card,
   config?: Pick<import('../model').Config, 'getCode' | 'getIndustry' | 'local'>,
 ): Activity {
-  const codeEnabled = config?.getCode !== false && !config?.local
+  const refresh = card ? undefined : r.action?.refresh
+  const codeEnabled = (config?.getCode !== false || !!refresh) && !config?.local
   const industryEnabled = config?.getIndustry !== false
   const c = card ?? chosen(r),
-    p = primary(codeEnabled ? c : undefined)
-  const file = card ? '' : r.fileCode,
+    p = primary(codeEnabled && refresh !== 'pending' ? c : undefined)
+  const file = card || refresh ? '' : r.fileCode,
     manual = card ? undefined : r.action
   const code = (codeEnabled && manual?.code) || (codeEnabled || industryEnabled ? file : '') || p.code
   const source = manual?.code ? 'Вручную' : file ? 'Из файла' : c ? 'DaData' : ''
   const warning =
-    !card && r.result.codeError && !manual?.selected
-      ? r.result.codeError
-      : file && p.code && p.code !== file
-        ? 'В DaData другой код — ' + p.code
-        : !card && r.values.code && !file
-          ? 'Проверить исходный ОКВЭД. ' + p.warning
-          : p.warning
-  const status = manual?.code
-    ? 'Вручную'
-    : file
-      ? 'Из файла'
-      : code
-        ? !card && !manual?.selected && r.result.confidence === maybe
-          ? 'Подобрано автоматически'
-          : 'Найдено'
-        : warning
-          ? 'Проверить ОКВЭД'
-          : c
-            ? 'Нет основного ОКВЭД'
-            : r.state === 'Пропущено'
-              ? r.result.reason
-              : ''
+    refresh === 'pending'
+      ? 'ОКВЭД для подтверждённого ИНН не обновлён'
+      : !card && r.result.codeError && !manual?.selected
+        ? r.result.codeError
+        : file && p.code && p.code !== file
+          ? 'В DaData другой код — ' + p.code
+          : !card && !refresh && r.values.code && !file
+            ? 'Проверить исходный ОКВЭД. ' + p.warning
+            : p.warning
+  const status =
+    refresh === 'pending' && !manual?.code
+      ? 'Ожидает обновления'
+      : manual?.code
+        ? 'Вручную'
+        : file
+          ? 'Из файла'
+          : code
+            ? !card && !manual?.selected && r.result.confidence === maybe
+              ? 'Подобрано автоматически'
+              : 'Найдено'
+            : warning
+              ? 'Проверить ОКВЭД'
+              : c
+                ? 'Нет основного ОКВЭД'
+                : r.state === 'Пропущено'
+                  ? r.result.reason
+                  : ''
   if (!industryEnabled)
     return {
       code,

@@ -1085,6 +1085,13 @@ td:first-child {
   height: max(300px, calc(100vh - 535px));
   max-height: none;
 }
+.resultTable .confirmedGrade {
+  width: 166px;
+  font-size: 11px;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 4px 8px;
+}
 .resultTable td {
   height: 50px;
   padding: 0 14px;

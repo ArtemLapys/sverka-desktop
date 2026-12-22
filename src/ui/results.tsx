@@ -37,6 +37,9 @@ import {
   remaining,
   filters,
   chosen,
+  confirmed,
+  confidenceOf,
+  acceptedByUser,
   manual,
   orgStatus,
   sure,
@@ -52,7 +55,15 @@ function Badge({ text }: { text: string }) {
   return (
     <span
       className={
-        'pill ' + (text === sure ? 'green' : text === maybe ? 'amber' : text === unsure ? 'pink' : '')
+        'pill ' +
+        (text === confirmed ? 'confirmedGrade ' : '') +
+        (text === sure || text === confirmed
+          ? 'green'
+          : text === maybe
+            ? 'amber'
+            : text === unsure
+              ? 'pink'
+              : '')
       }
     >
       {text || 'Без оценки'}
@@ -177,13 +188,11 @@ function Review({ n, close }: { n: number; close: () => void }) {
   const saving = loading ? 'Дождитесь сохранения текущего решения.' : ''
   const confirmReason =
     saving ||
-    (!conn.ready
-      ? 'Подключите DaData для проверки выбранной компании.'
-      : pick < 0
-        ? data?.options.length
-          ? 'Выберите компанию в списке кандидатов.'
-          : 'Нажмите «Уточнить поиск» и выберите компанию.'
-        : '')
+    (pick < 0
+      ? data?.options.length
+        ? 'Выберите компанию в списке кандидатов.'
+        : 'Нажмите «Уточнить поиск» и выберите компанию.'
+      : '')
   const changeReason =
     saving ||
     (hint
@@ -200,7 +209,7 @@ function Review({ n, close }: { n: number; close: () => void }) {
           <div className="source">
             <div className="between">
               <b>Исходные данные</b>
-              <Badge text={r.result.confidence || r.state} />
+              <Badge text={confidenceOf(r) || r.state} />
             </div>
             <p>
               {[
@@ -243,7 +252,7 @@ function Review({ n, close }: { n: number; close: () => void }) {
             )}
             {manual(r) && (
               <b>
-                {manual(r)} · {chosen(r)?.label}
+                {manual(r)} · {chosen(r)?.label} {acceptedByUser(r) && chosen(r)?.inn}
               </b>
             )}
           </div>
@@ -410,15 +419,12 @@ function Review({ n, close }: { n: number; close: () => void }) {
                   {group && <div className="lines">Строки {data.duplicates.join(', ')}</div>}
                 </>
               )}
-              {!conn.ready ? (
-                <button onClick={connect}>Подключить DaData</button>
-              ) : (
-                pick >= 0 && (
-                  <small>
-                    При подтверждении сверим ИНН через DaData или сохранённый ответ. Автоматическая оценка
-                    останется у исходного варианта.
-                  </small>
-                )
+              {!conn.ready && search && <button onClick={connect}>Подключить DaData</button>}
+              {pick >= 0 && (
+                <small>
+                  Выбранный ИНН попадёт в «Добавлено ИНН» с отметкой «100% по ИНН». Подтверждение не расходует
+                  запросы.
+                </small>
               )}
               {err && <Note warn>{err}</Note>}
               <div className="actions sticky">
@@ -449,7 +455,7 @@ const allHeaders: Partial<Record<keyof Display, string>> = {
   name: 'Исходное название',
   inn: 'Номер',
   proposal: 'Предложение',
-  newInn: 'ИНН',
+  newInn: 'Добавлено ИНН',
   confidence: 'Уверенность',
   code: 'ОКВЭД',
   industry: 'Отрасль',
@@ -619,8 +625,8 @@ export function Results() {
           </button>
         ))}
         <Tip>
-          100% по ИНН означает точное подтверждение введённого номера и названия, если оно было. Ручная смена
-          организации не переносит отметку.
+          «100% по ИНН» означает точное совпадение при проверке или ваш ручной выбор. В последнем случае в
+          оценке указано «Подтверждено пользователем».
         </Tip>
       </div>
       <section className="panel list">
@@ -685,7 +691,9 @@ export function Results() {
                       ) : (
                         r[k as keyof Display] || '—'
                       )}
-                      {k === 'inn' && r.certain && <small className="certain">100% по ИНН</small>}
+                      {k === (r.confidence === confirmed ? 'newInn' : 'inn') && r.certain && (
+                        <small className="certain">100% по ИНН</small>
+                      )}
                     </td>
                   ))}
                 </tr>
@@ -748,7 +756,10 @@ export function Export() {
       </Head>
       <section className="panel stack">
         <h2>Параметры отчёта</h2>
-        <Note>Исходная книга, формулы и заполненные ячейки сохранятся. Экспорт не расходует запросы.</Note>
+        <Note>
+          Подтверждённые ИНН попадают в «Добавлено ИНН» в копии книги. Если там уже есть номер, заменим его.
+          Режим «Только просмотр» не меняет исходные столбцы.
+        </Note>
         {s.risk && <Note warn>{s.risk}</Note>}
         <div className="grid2">
           <label>
@@ -782,7 +793,7 @@ export function Export() {
           </label>
         </div>
         <CheckBox
-          label="Перенести одобренные вручную"
+          label="Перенести ручные правки ОКВЭД и отраслей"
           value={out.manual && out.policy !== 'view' && !out.separate}
           reason={
             transferReason ||

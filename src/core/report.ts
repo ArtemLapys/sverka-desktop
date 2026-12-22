@@ -8,6 +8,10 @@ import { hash } from './api'
 import { profile } from './match'
 import {
   chosen,
+  acceptedByUser,
+  confidenceOf,
+  certainOf,
+  confirmed,
   orgStatus,
   manual,
   maybe,
@@ -21,7 +25,7 @@ import {
 } from '../model'
 import type { Job } from './job'
 
-type Cell = { value: string; style: number }
+type Cell = { value: string; style: number; replace?: boolean }
 type Grid = Map<number, Map<number, Cell>>
 type Tab = { name: string; headers: string[]; lines: string[][] }
 const date = (s?: string) => (s ? new Date(s).toLocaleString('ru-RU') : '')
@@ -128,12 +132,12 @@ export function report(job: Job, book: Book, out: Output) {
   let width = out.separate ? 0 : book.widths.get(c.sheet)!
   const start = width
   const header = out.separate ? 1 : c.header
-  const write = (n: number, i: number, value: string, style = 0) => {
+  const write = (n: number, i: number, value: string, style = 0, replace = false) => {
     if (!i || !value) return
     if (value.length > 32767)
       throw Error('Превышен размер ячейки XLSX в строке ' + n + '. Выберите более короткий отчёт.')
     if (!grid.has(n)) grid.set(n, new Map())
-    grid.get(n)!.set(i, { value, style })
+    grid.get(n)!.set(i, { value, style, replace })
   }
   const col = (title: string, key?: Field) => {
     if (
@@ -170,6 +174,13 @@ export function report(job: Job, book: Book, out: Output) {
     const i = (key && !out.separate && c.map[key]) || ++width
     if (i > 16384) throw Error('Нет свободных столбцов. Выберите отдельный отчёт.')
     if (i > start) write(header, i, title, 1)
+    else if (
+      key === 'newInn' &&
+      !s.getCell(header, i).isMerged &&
+      typeof s.getCell(header, i).value === 'string' &&
+      /^(Добавить ИНН|ИНН по DaData)$/i.test(s.getCell(header, i).text.trim())
+    )
+      write(header, i, title, 1, true)
     columns.push(letters(i) + ' · ' + title)
     return i
   }
@@ -185,9 +196,9 @@ export function report(job: Job, book: Book, out: Output) {
     target('industry', 'Отрасль')
     target('codeState', 'Статус ОКВЭД')
     target('newName', 'Организация по DaData')
-    target('newInn', 'ИНН по DaData')
+    target('newInn', 'Добавлено ИНН')
   } else {
-    target('newInn', 'Добавить ИНН')
+    target('newInn', 'Добавлено ИНН')
     target('newName', 'Добавить название')
     target('industry', 'Добавить отрасль')
   }
@@ -239,38 +250,49 @@ export function report(job: Job, book: Book, out: Output) {
       a = r.activity,
       d = r.result,
       card = chosen(r),
-      owner = d.owner || d.selected
+      user = acceptedByUser(r),
+      grade = confidenceOf(r),
+      owner = user ? card : d.owner || d.selected
     const v = r.values,
       base = [c.sheet, r.n, v.id]
     put(n, input, [String(r.n), v.id, v.name, v.inn || v.ogrn, v.code, v.industry])
     const notes: string[] = []
     const occupied = (i: number) =>
       !out.separate && (s.getRow(n).findCell(i)?.value != null || s.getRow(n).findCell(i)?.isMerged)
-    const style = d.confidence === sure ? 2 : d.confidence === maybe ? 3 : d.confidence === unsure ? 4 : 0
+    const style =
+      user || d.confidence === sure ? 2 : d.confidence === maybe ? 3 : d.confidence === unsure ? 4 : 0
     const allow = out.policy !== 'view' && r.action?.kind !== 'skip'
     const accepted =
-      allow &&
-      (r.action?.kind === 'accept'
-        ? out.manual
-        : d.confidence === sure || (out.policy === 'both' && d.confidence === maybe))
-    const original = !!r.fileCode && !r.action?.code
+      allow && (user ? true : d.confidence === sure || (out.policy === 'both' && d.confidence === maybe))
+    const original = !!r.fileCode && !r.action?.code && !r.action?.refresh
     const offer = (key: string, value: string | undefined, ok: boolean, color = style) => {
       if (!value || !dst[key]) return
       preview.offers++
       const i = dst[key],
         label = key === 'newInn' && v.inn ? 'Исправления ИНН' : labels[key]
-      if (occupied(i)) {
+      if (user && key === 'newInn' && out.separate) {
+        write(n, i, value, color)
+        return
+      }
+      const replace =
+        user &&
+        key === 'newInn' &&
+        occupied(i) &&
+        !s.getCell(n, i).isMerged &&
+        /^(Добавить ИНН|Добавлено ИНН|ИНН по DaData)$/i.test(s.getCell(header, i).text.trim()) &&
+        /^\d{10}(\d{2})?$/.test(s.getCell(n, i).text.trim()) &&
+        !s.getCell(n, i).formula
+      if (occupied(i) && !replace) {
         notes.push(letters(i) + ' · Уже заполнено')
         preview.occupied++
         return
       }
       if (!ok || out.separate) return
-      write(n, i, value, color)
+      write(n, i, value, color, replace)
       preview.total++
       preview.writes[label] = (preview.writes[label] || 0) + 1
     }
-    if (users || !v.inn || r.kind !== 'ИНН' || (v.inn !== card?.inn && r.action?.kind === 'accept'))
-      offer('newInn', card?.inn, accepted)
+    if (user || users || !v.inn || r.kind !== 'ИНН') offer('newInn', card?.inn, accepted)
     if (users || !r.title) offer('newName', card?.label, accepted)
     if (!original) offer('code', a?.code, r.action?.code ? allow && out.manual : accepted)
     offer(
@@ -280,19 +302,31 @@ export function report(job: Job, book: Book, out: Output) {
       original ? 0 : style,
     )
     for (const [i, value] of [
-      [dst.confidence, d.confidence],
+      [dst.confidence, grade],
       [dst.codeState, a?.codeState],
     ] as const) {
       if (!i || !value) continue
-      if (occupied(i) || (out.policy === 'view' && i <= start))
+      if (
+        i === dst.confidence &&
+        grade === confirmed &&
+        !out.separate &&
+        out.policy !== 'view' &&
+        !s.getCell(n, i).isMerged &&
+        [sure, maybe, unsure].includes(s.getCell(n, i).text) &&
+        !s.getCell(n, i).formula
+      )
+        write(n, i, grade, style, true)
+      else if (occupied(i) || (out.policy === 'view' && i <= start))
         notes.push(value + ' · ' + (occupied(i) ? 'Уже заполнено' : 'Только просмотр'))
       else write(n, i, value, i === dst.confidence ? style : 0)
     }
-    if (d.certain) write(n, certain, 'Да', 2)
+    if (certainOf(r)) write(n, certain, 'Да', 2)
     write(
       n,
       why,
-      [d.reason, d.partial ? 'Возможна неполная выдача' : '', a?.warning].filter(Boolean).join('. '),
+      [user ? manual(r) : d.reason, !user && d.partial ? 'Возможна неполная выдача' : '', a?.warning]
+        .filter(Boolean)
+        .join('. '),
     )
     const alt = [...new Set(d.options.map((o) => o.inn))].filter((i) => i !== owner?.inn)
     put(n, more, [
@@ -300,7 +334,7 @@ export function report(job: Job, book: Book, out: Output) {
       owner?.label,
       orgStatus(owner),
       owner?.place,
-      d.method,
+      user ? manual(r) : d.method,
       alt.slice(0, 3).join(', ') + (alt.length > 3 ? ' +' + (alt.length - 3) : ''),
       d.variant,
     ])
@@ -319,7 +353,7 @@ export function report(job: Job, book: Book, out: Output) {
       r.action?.comment,
       d.selected?.inn,
       d.selected?.label,
-      card?.okved,
+      r.action?.refresh === 'pending' ? undefined : card?.okved,
     ])
     if (candidates)
       for (const o of job.options(r)) {
@@ -534,8 +568,9 @@ function merge(xml: string, plan: ReturnType<typeof report>, offset: number) {
         old.set(toIndex(at), v)
         return ''
       })
-      for (const [i, { value, style }] of values) {
-        if (/<(?:f|v|is)\b/.test(old.get(i) || '')) throw Error('Ячейка занята. Используйте отдельный отчёт.')
+      for (const [i, { value, style, replace }] of values) {
+        if ((replace ? /<f\b/ : /<(?:f|v|is)\b/).test(old.get(i) || ''))
+          throw Error('Ячейка занята. Используйте отдельный отчёт.')
         old.set(i, cell(n, i, value, offset + style))
       }
       return (

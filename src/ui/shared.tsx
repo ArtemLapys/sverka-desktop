@@ -230,7 +230,10 @@ export function Modal({
     <dialog
       className={wide ? 'wide' : ''}
       ref={ref}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}
