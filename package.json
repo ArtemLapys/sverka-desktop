@@ -1,7 +1,7 @@
 {
   "name": "sverka-desktop",
   "productName": "Сверка",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "homepage": "https://github.com/ArtemLapys/sverka-desktop",
   "description": "Проверка компаний, ИНН и ОКВЭД через DaData",

@@ -429,7 +429,7 @@ main {
   top: 2%;
   z-index: 1;
 }
-.hero div {
+.hero > div {
   z-index: 2;
   position: relative;
 }
@@ -864,7 +864,76 @@ details[open] > *:not(summary) {
   white-space: normal;
   text-align: left;
 }
+.blockedAction {
+  display: flex;
+  min-width: 0;
+  border-radius: 9px;
+  cursor: help;
+}
+.blockedAction:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.blockedAction > button:disabled {
+  pointer-events: none;
+  flex: 1 1 auto;
+}
+.hero .blockedAction {
+  width: fit-content;
+}
+.actions:has(.blockReason) {
+  flex-wrap: wrap;
+}
+.actions .blockReason {
+  flex: 1;
+  min-width: 170px;
+}
+.blockReason + button:not(.actions button, .wizardFoot button) {
+  margin-top: 8px;
+}
+.blockedTip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  background: #23314c;
+  color: #fff;
+  border: 0;
+  box-shadow: 0 6px 18px #13234127;
+  padding: 11px 14px;
+  width: max-content;
+  max-width: min(330px, 90vw);
+  border-radius: 9px;
+  font-size: 13px;
+  white-space: normal;
+  pointer-events: none;
+}
+.blockReason {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--accent);
+  text-align: left;
+  white-space: normal;
+}
+.blockReason svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+.wizardFoot .blockReason,
+.actions .blockReason {
+  justify-content: flex-end;
+}
+.wizardFoot .blockReason {
+  flex: 1;
+  min-width: 180px;
+}
 .wizardFoot {
+  flex-wrap: wrap;
+  z-index: 2;
   position: sticky;
   bottom: 0;
   padding: 14px 18px;
@@ -1061,7 +1130,12 @@ dialog::backdrop {
 .modal h2 {
   font-size: 22px;
 }
+.modal .sticky .blockReason {
+  flex: 1;
+  min-width: 210px;
+}
 .modal .sticky {
+  flex-wrap: wrap;
   position: sticky;
   bottom: -1px;
   padding: 12px 0;
@@ -1268,7 +1342,8 @@ mark {
 .historyList .historyRow button {
   border: 0;
 }
-.historyList .historyRow button:first-child {
+.historyList .historyRow > .blockedAction:first-child,
+.historyList .historyRow > button:first-child {
   flex: 1;
   min-width: 0;
 }
@@ -1287,7 +1362,7 @@ mark {
 .connection small {
   font-size: 11px;
 }
-.hero div {
+.hero > div {
   width: 56%;
 }
 .hero h2 {
@@ -1346,7 +1421,7 @@ mark {
   margin: 4px 0 0;
 }
 @media (max-width: 1180px) {
-  .hero div {
+  .hero > div {
     width: 66%;
   }
   .hero h2 {

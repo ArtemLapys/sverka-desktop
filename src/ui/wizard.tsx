@@ -22,7 +22,7 @@ import {
   type Plan,
   type Preview,
 } from '../model'
-import { useApp, Head, Tip, CheckBox, FileName, fmt, Note } from './shared'
+import { Action, Reason, useApp, Head, Tip, CheckBox, FileName, fmt, Note } from './shared'
 function Picker({
   p,
   change,
@@ -235,6 +235,9 @@ function Directory({ apply }: { apply: boolean }) {
             </div>
           )}
           {p && <Picker p={p} change={change} dictionary />}
+          {p && (!p.map.code || !p.map.industry) && (
+            <Reason text="Чтобы применить справочник, выберите столбцы «ОКВЭД» и «Отрасль»." />
+          )}
           {rules && (
             <>
               <b>Кодов в справочнике — {fmt(rules.count)}</b>
@@ -254,10 +257,19 @@ function Directory({ apply }: { apply: boolean }) {
                 </details>
               )}
               <div>
-                <button className="primary" disabled={!rules.count} onClick={() => use(true)}>
+                <Action
+                  inline
+                  className="primary"
+                  reason={
+                    rules.count
+                      ? ''
+                      : 'Нет подходящих кодов. Проверьте столбцы, строку заголовков и формат кодов ОКВЭД.'
+                  }
+                  onClick={() => use(true)}
+                >
                   <Check />
                   {apply ? 'Применить и пересчитать' : 'Применить справочник'}
-                </button>
+                </Action>
               </div>
             </>
           )}
@@ -301,40 +313,90 @@ export function Wizard() {
   const { preview, config: c, configure, setPreview, open, go, call, conn, connect, custom } = useApp(),
     p = preview!
   const [step, next] = useState(0),
-    [plan, show] = useState<Plan>()
+    [plan, show] = useState<Plan>(),
+    [planError, fail] = useState(''),
+    [revision, retry] = useState(0)
+  const [budget, setBudget] = useState(c.budget)
+  const validBudget = Number.isInteger(budget) && budget >= 1 && budget <= 100000000
   const change = (p: Preview) => {
     setPreview(p)
     configure({ ...c, sheet: p.sheet, header: p.header, map: p.map })
   }
   useEffect(() => {
     let stale = false
+    fail('')
     show(undefined)
-    const t = setTimeout(() => {
-      void call('plan', c).then((view) => {
+    const t = setTimeout(async () => {
+      try {
+        const view = await call<Plan>('plan', c)
         if (!stale) show(view)
-      })
+      } catch (e) {
+        if (!stale) fail((e as Error).message)
+      }
     }, 100)
     return () => {
       stale = true
       clearTimeout(t)
     }
-  }, [c, custom])
-  const toggle = (key: keyof Config, label: string, tip?: string, disabled = false) => (
+  }, [c, custom, revision])
+  const toggle = (key: keyof Config, label: string, tip?: string, reason = '') => (
     <CheckBox
       label={label}
       value={!!c[key]}
       onChange={(b) => configure({ ...c, [key]: b })}
       tip={tip}
-      disabled={disabled}
+      reason={reason}
     />
   )
-  const ready =
-    !!(c.local ? p.map.code : c.onlyInn ? p.map.inn : p.map.name || p.map.inn || p.map.ogrn || p.map.code) &&
-    !!plan &&
-    (step < 2 || plan.canStart) &&
-    (step === 0 || !c.getIndustry || c.getCode || !!p.map.code)
+  function blocked() {
+    if (c.local && !p.map.code) return 'Выберите столбец «ОКВЭД» с готовыми кодами.'
+    if (c.onlyInn && !p.map.inn) return 'Выберите столбец «ИНН» с номерами компаний или ИП.'
+    if (!p.map.name && !p.map.inn && !p.map.ogrn && !p.map.code)
+      return 'Укажите столбец с названием организации, ИНН, ОГРН или ОКВЭД.'
+    if (step > 0 && c.getIndustry && !c.getCode && !p.map.code)
+      return 'Для отраслей нужен код. Включите «Определить ОКВЭД» или вернитесь к выбору столбца «ОКВЭД».'
+    if (planError) return 'Не удалось подготовить проверку. ' + planError
+    if (!plan) return 'Подождите, пока программа проверит выбранные столбцы и строки.'
+    if (step < 2) return ''
+    if (!plan.total)
+      return c.visible && plan.hidden
+        ? 'Все строки скрыты. На первом шаге снимите отметку «Только видимые строки».'
+        : 'На выбранном листе нет строк с данными. Проверьте лист и строку заголовков.'
+    if (
+      !c.local &&
+      !p.map.country &&
+      !c.russian &&
+      ((!p.map.code && plan.canStart) ||
+        plan.network ||
+        (!plan.canStart && plan.skippedReasons.includes('Подтвердите российское происхождение файла')))
+    )
+      return 'Выберите столбец «Страна» на первом шаге или отметьте «Считать файл российским», если все компании из России.'
+    if (!plan.canStart) {
+      if (plan.skippedReasons.length === 1) {
+        const reason = plan.skippedReasons[0]
+        if (reason === 'Нет корректного исходного ОКВЭД')
+          return 'Не найдено корректных кодов ОКВЭД. Проверьте столбец и сохраните коды как текст, например 62.01.'
+        if (reason === 'Поиск по названию выключен')
+          return 'Вернитесь к правилам и включите «Точное совпадение» или «Искать косвенные варианты».'
+        if (reason === 'Поиск по номеру выключен')
+          return 'Включите «Находить название по номеру» на шаге «Правила и отрасли».'
+        if (reason === 'Проверка пар выключена')
+          return 'Включите «Проверять заполненные пары» на шаге «Правила и отрасли».'
+        if (reason === 'Другая страна' || reason === 'Не указана страна')
+          return 'Не найдено российских компаний. Проверьте столбец «Страна» на первом шаге.'
+        return 'Все строки пропущены. ' + reason + '.'
+      }
+      return 'Все строки пропущены. Проверьте причины выше и измените выбор столбцов или правила.'
+    }
+    if (plan.network && !validBudget) return 'Введите целое число запросов на запуск от 1 до 100 000 000.'
+    if (plan.network && !conn.ready) return 'Для поиска компаний подключите DaData с помощью API-ключа.'
+    return ''
+  }
+  const reason = blocked()
   async function run() {
-    await call('start', c, 'Готовим строки')
+    const config = plan?.network ? { ...c, budget } : c
+    await call('start', config, 'Готовим строки')
+    if (config !== c) configure(config)
     go('Результаты')
   }
   return (
@@ -348,10 +410,15 @@ export function Wizard() {
       </Head>
       <div className="steps">
         {steps.map((s, i) => (
-          <button key={i} className={i <= step ? 'current' : ''} onClick={() => next(i)} disabled={i > step}>
+          <Action
+            key={i}
+            className={i <= step ? 'current' : ''}
+            onClick={() => next(i)}
+            reason={i > step ? reason || 'Завершите шаг «' + steps[step] + '» и нажмите «Далее».' : ''}
+          >
             <span className="num">{i < step ? <Check /> : i + 1}</span>
             {s}
-          </button>
+          </Action>
         ))}
       </div>
       {step === 0 ? (
@@ -481,31 +548,31 @@ export function Wizard() {
                     'exact',
                     'Точное совпадение',
                     'Сравнение официального названия с учётом правовой формы и сверка по ИНН.',
-                    c.local,
                   )}
                   {toggle(
                     'indirect',
                     'Искать косвенные варианты',
                     'Проверять сокращения, опечатки и похожие названия. Может понадобиться больше запросов.',
-                    c.local,
                   )}
                   {toggle(
                     'pairs',
                     'Проверять заполненные пары',
                     'Сначала найти владельца номера, затем сравнить имя.',
-                    c.local,
                   )}
                   {toggle(
                     'byNumber',
                     'Находить название по номеру',
                     'Дополнить пустое название по ИНН или ОГРН.',
-                    c.local,
                   )}
                   {toggle(
                     'also',
                     'Проверить также реквизиты',
                     'При готовом коде можно также найти компанию.',
-                    c.local || !c.getIndustry || !p.map.code,
+                    !c.getIndustry
+                      ? 'Сначала включите «Определить отрасли по ОКВЭД».'
+                      : !p.map.code
+                        ? 'На первом шаге выберите столбец «ОКВЭД». Без готовых кодов реквизиты проверяются по обычным правилам.'
+                        : '',
                   )}
                 </div>
               </>
@@ -583,8 +650,10 @@ export function Wizard() {
                         <input
                           type="number"
                           min={1}
-                          value={c.budget || ''}
-                          onChange={(e) => configure({ ...c, budget: +e.target.value })}
+                          max={100000000}
+                          aria-invalid={!validBudget}
+                          value={budget || ''}
+                          onChange={(e) => setBudget(+e.target.value)}
                         />
                       </label>
                       <div className="flex">
@@ -602,7 +671,9 @@ export function Wizard() {
                   <Note>
                     {plan.canStart
                       ? 'Передачи в DaData не будет. Все строки можно обработать локально.'
-                      : 'Нет строк для обработки. Проверьте столбцы, страну и правила.'}
+                      : plan.skippedReasons.length
+                        ? 'Причины пропуска строк — ' + plan.skippedReasons.join(' · ')
+                        : 'Нет строк для обработки.'}
                   </Note>
                 )}
               </>
@@ -645,15 +716,17 @@ export function Wizard() {
           <ArrowLeft />
           Назад
         </button>
-        <span className="grow" />
+        {!reason && <span className="grow" />}
+        {planError && <button onClick={() => retry((n) => n + 1)}>Повторить</button>}
         {step === 2 &&
           !p.map.country &&
           !c.russian &&
           !c.local &&
           toggle('russian', 'Считать файл российским')}
         {step < 2 ? (
-          <button
-            disabled={!ready}
+          <Action
+            inline
+            reason={reason}
             className="primary"
             onClick={() => {
               next(step + 1)
@@ -661,20 +734,16 @@ export function Wizard() {
             }}
           >
             Далее <ArrowRight />
-          </button>
+          </Action>
         ) : (
-          <button
-            className="primary"
-            disabled={
-              !ready ||
-              (!!plan?.network && !conn.ready) ||
-              (!p.map.country && !c.russian && !c.local && !p.map.code)
-            }
-            onClick={run}
-          >
+          <Action inline className="primary" reason={reason} onClick={run}>
             <Play />
-            {plan?.network ? 'Начать проверку в DaData' : 'Определить отрасли'}
-          </button>
+            {plan?.network
+              ? 'Начать проверку в DaData'
+              : c.local || (plan?.canStart && c.getIndustry)
+                ? 'Определить отрасли'
+                : 'Начать проверку'}
+          </Action>
         )}
       </div>
     </>

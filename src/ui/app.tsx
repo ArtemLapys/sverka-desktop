@@ -29,7 +29,22 @@ import {
   LockKeyhole,
   Search,
 } from 'lucide-react'
-import { ctx, useApp, Head, Note, Tip, CheckBox, Modal, History, fmt, date, rate, type Page } from './shared'
+import {
+  Action,
+  pauseFirst,
+  ctx,
+  useApp,
+  Head,
+  Note,
+  Tip,
+  CheckBox,
+  Modal,
+  History,
+  fmt,
+  date,
+  rate,
+  type Page,
+} from './shared'
 import {
   remaining,
   initial,
@@ -62,6 +77,7 @@ function InnLookup({ close }: { close: () => void }) {
   const [value, set] = useState(''),
     [busy, wait] = useState(false),
     [error, fail] = useState('')
+  const searchReason = busy ? 'Дождитесь ответа DaData на текущий запрос.' : job?.running ? pauseFirst : ''
   const [answer, show] = useState<{
     partial: boolean
     items: { label: string; ogrn: string; place: string; status: string }[]
@@ -102,6 +118,7 @@ function InnLookup({ close }: { close: () => void }) {
             autoFocus
             autoComplete="off"
             disabled={busy}
+            aria-description={busy ? searchReason : undefined}
             inputMode="numeric"
             placeholder="10 или 12 цифр"
             value={value}
@@ -136,9 +153,9 @@ function InnLookup({ close }: { close: () => void }) {
           </div>
         )}
         <div className="between">
-          <button
+          <Action
             type="button"
-            disabled={busy || job?.running}
+            reason={searchReason}
             onClick={() => {
               close()
               open(undefined, 'inn')
@@ -146,10 +163,10 @@ function InnLookup({ close }: { close: () => void }) {
           >
             <FileSpreadsheet />
             Список ИНН из Excel
-          </button>
-          <button className="primary" disabled={busy || job?.running}>
+          </Action>
+          <Action className="primary" reason={searchReason}>
             {busy ? 'Ищем…' : conn.ready ? 'Найти название' : 'Подключить DaData'}
-          </button>
+          </Action>
         </div>
       </form>
     </Modal>
@@ -161,9 +178,9 @@ function NewTask({ close, lookup }: { close: () => void; lookup: () => void }) {
     <Modal title="Новая проверка" close={close}>
       <p>Что вы хотите сделать?</p>
       <div className="taskList">
-        <button
+        <Action
           className="choice"
-          disabled={job?.running}
+          reason={job?.running ? pauseFirst : ''}
           onClick={() => {
             close()
             open()
@@ -177,8 +194,8 @@ function NewTask({ close, lookup }: { close: () => void; lookup: () => void }) {
             <small>Найти недостающие ИНН и проверить реквизиты в Excel</small>
           </span>
           <ChevronRight />
-        </button>
-        <button className="choice" disabled={job?.running} onClick={lookup}>
+        </Action>
+        <Action className="choice" reason={job?.running ? pauseFirst : ''} onClick={lookup}>
           <span className="tile violet">
             <Building2 />
           </span>
@@ -186,10 +203,10 @@ function NewTask({ close, lookup }: { close: () => void; lookup: () => void }) {
             Название по ИНН<small>Ввести один номер или выбрать список в Excel</small>
           </span>
           <ChevronRight />
-        </button>
-        <button
+        </Action>
+        <Action
           className="choice"
-          disabled={job?.running}
+          reason={job?.running ? pauseFirst : ''}
           onClick={() => {
             close()
             open(undefined, 'local')
@@ -202,7 +219,7 @@ function NewTask({ close, lookup }: { close: () => void; lookup: () => void }) {
             Отрасли по ОКВЭД<small>Определить отрасли по готовым кодам без DaData</small>
           </span>
           <ChevronRight />
-        </button>
+        </Action>
       </div>
       {job?.running ? (
         <Note warn>Поставьте текущую проверку на паузу, чтобы начать новую.</Note>
@@ -269,10 +286,10 @@ function Home({ lookup }: { lookup: () => void }) {
               по названию компании
             </h2>
             <p>Перетащите сюда таблицу с названиями или выберите файл Excel.</p>
-            <button className="primary" onClick={() => open()}>
+            <Action reason={job?.running ? pauseFirst : ''} className="primary" onClick={() => open()}>
               <ArrowUpFromLine />
               Выбрать файл Excel
-            </button>
+            </Action>
             <small>
               <LockKeyhole />
               Файл остаётся на компьютере · XLSX
@@ -320,20 +337,24 @@ function Home({ lookup }: { lookup: () => void }) {
         </section>
       </div>
       <div className="grid2 quickTools">
-        <button className="choice" onClick={lookup}>
+        <Action reason={job?.running ? pauseFirst : ''} className="choice" onClick={lookup}>
           <Building2 />
           <span>
             Название по ИНН<small>Один номер или список из Excel</small>
           </span>
           <ChevronRight />
-        </button>
-        <button className="choice" onClick={() => open(undefined, 'local')}>
+        </Action>
+        <Action
+          reason={job?.running ? pauseFirst : ''}
+          className="choice"
+          onClick={() => open(undefined, 'local')}
+        >
           <ChartPie />
           <span>
             Отрасли по ОКВЭД<small>Из готовых кодов в Excel, без DaData</small>
           </span>
           <ChevronRight />
-        </button>
+        </Action>
       </div>
 
       <div className="between blockTitle">
@@ -363,12 +384,14 @@ function Home({ lookup }: { lookup: () => void }) {
   )
 }
 function Connect({ close }: { close: () => void }) {
-  const { conn, call, refresh } = useApp()
+  const { conn, call, refresh, job } = useApp()
   const [key, set] = useState(''),
     [remember, keep] = useState(conn.stored),
     [ok, confirm] = useState(''),
     [error, fail] = useState(''),
     [loading, wait] = useState(false)
+  const busyReason = loading ? 'Подождите, пока DaData проверит ключ.' : job?.running ? pauseFirst : ''
+  const checkReason = busyReason || (!key.trim() && !conn.ready ? 'Введите API-ключ DaData.' : '')
   return (
     <Modal title="Подключение к DaData" close={close}>
       <small>
@@ -385,6 +408,7 @@ function Connect({ close }: { close: () => void }) {
       <form
         onSubmit={async (e) => {
           e.preventDefault()
+          if (checkReason) return
           wait(true)
           confirm('')
           fail('')
@@ -418,7 +442,9 @@ function Connect({ close }: { close: () => void }) {
         <CheckBox
           label="Запомнить на этом устройстве"
           value={remember}
-          disabled={!conn.available}
+          reason={
+            !conn.available ? 'Защищённое хранилище недоступно. Ключ можно использовать до выхода.' : ''
+          }
           onChange={keep}
           tip="Ключ будет зашифрован средствами операционной системы."
         />
@@ -434,10 +460,10 @@ function Connect({ close }: { close: () => void }) {
         {error && <Note warn>{error}</Note>}
         <div className="actions">
           {(conn.ready || conn.stored) && (
-            <button
+            <Action
               type="button"
               className="link red"
-              disabled={loading}
+              reason={busyReason}
               onClick={async () => {
                 await call('forget')
                 set('')
@@ -449,7 +475,7 @@ function Connect({ close }: { close: () => void }) {
             >
               <Trash2 />
               Удалить ключ
-            </button>
+            </Action>
           )}
           <span className="grow" />
           {ok ? (
@@ -457,9 +483,9 @@ function Connect({ close }: { close: () => void }) {
               Готово
             </button>
           ) : (
-            <button className="primary" disabled={loading || (!key && !conn.ready)}>
+            <Action className="primary" inline reason={checkReason}>
               {loading && <LoaderCircle className="spin" />}Проверить подключение
-            </button>
+            </Action>
           )}
         </div>
       </form>
@@ -504,6 +530,7 @@ function TariffDialog({ close }: { close: () => void }) {
             type="password"
             ref={field}
             disabled={sending}
+            aria-description={sending ? 'Дождитесь ответа DaData со статистикой.' : undefined}
             required
             maxLength={512}
             autoComplete="off"
@@ -515,21 +542,31 @@ function TariffDialog({ close }: { close: () => void }) {
           <button className="link" type="button" onClick={() => call('profile')}>
             Личный кабинет DaData <ExternalLink />
           </button>
-          <button className="primary" type="submit" disabled={sending}>
+          <Action
+            className="primary"
+            type="submit"
+            reason={sending ? 'Дождитесь ответа DaData со статистикой.' : ''}
+          >
             {sending ? 'Запрашиваем…' : 'Получить статистику'}
-          </button>
+          </Action>
         </div>
       </form>
     </Modal>
   )
 }
 function Settings() {
-  const { conn, call, refresh, connect, toast, history } = useApp()
+  const { conn, call, refresh, connect, toast, history, job } = useApp()
   const [checking, check] = useState(false)
   const tariff = conn.tariff
   const [limit, set] = useState(conn.limit),
     [days, retain] = useState(conn.days),
     [size, ask] = useState(-1)
+  const settingsReason =
+    !Number.isInteger(limit) || limit < 1 || limit > 100000000
+      ? 'Укажите целый суточный лимит от 1 до 100 000 000.'
+      : !Number.isInteger(days) || days < 1 || days > 365
+        ? 'Укажите срок хранения от 1 до 365 целых дней.'
+        : ''
   useEffect(() => set(conn.limit), [conn.limit, conn.ready])
   return (
     <>
@@ -576,7 +613,9 @@ function Settings() {
               <p>Для платного тарифа укажите свой лимит или запросите статистику DaData.</p>
             )}
           </div>
-          <button onClick={conn.ready ? () => check(true) : connect}>Сверить тариф</button>
+          <Action reason={job?.running ? pauseFirst : ''} onClick={conn.ready ? () => check(true) : connect}>
+            Сверить тариф
+          </Action>
         </div>
         {checking && <TariffDialog close={() => check(false)} />}
         <div className="grid2">
@@ -601,7 +640,9 @@ function Settings() {
           </label>
         </div>
         <div>
-          <button
+          <Action
+            inline
+            reason={settingsReason}
             className="primary"
             onClick={async () => {
               await call('settings', { limit, days })
@@ -610,7 +651,7 @@ function Settings() {
             }}
           >
             Сохранить настройки
-          </button>
+          </Action>
         </div>
       </section>
       <section className="panel stack">
@@ -621,10 +662,14 @@ function Settings() {
           исходные файлы и отчёты сохранятся.
         </p>
         <div>
-          <button className="danger" onClick={async () => ask(await call('stats'))}>
+          <Action
+            reason={job?.running ? pauseFirst : ''}
+            className="danger"
+            onClick={async () => ask(await call('stats'))}
+          >
             <Trash2 />
             Удалить историю и кэш
-          </button>
+          </Action>
         </div>
       </section>
       {size >= 0 && (
@@ -829,17 +874,22 @@ function App() {
   const menu = (which: (typeof nav)[number]) => {
     const [name, Icon] = which
     return (
-      <button
+      <Action
         key={name}
         className={name === page ? 'selected' : ''}
         title={name}
-        disabled={name === 'Результаты' && !job}
+        aria-label={name}
+        reason={
+          name === 'Результаты' && !job
+            ? 'Запустите новую проверку или откройте сохранённую в разделе «История».'
+            : ''
+        }
         onClick={() => (name === 'Новая проверка' ? chooseTask('new') : go(name))}
       >
         <Icon />
         <span>{name}</span>
         {name === 'Результаты' && job?.running && <i className="pulse" />}
-      </button>
+      </Action>
     )
   }
   const error = message.startsWith('!')

@@ -18,7 +18,21 @@ import {
   X,
   RefreshCw,
 } from 'lucide-react'
-import { useApp, Head, Note, CheckBox, FileName, fmt, date, rate, Tip, Modal } from './shared'
+import {
+  Action,
+  Reason,
+  pauseFirst,
+  useApp,
+  Head,
+  Note,
+  CheckBox,
+  FileName,
+  fmt,
+  date,
+  rate,
+  Tip,
+  Modal,
+} from './shared'
 import {
   remaining,
   filters,
@@ -152,8 +166,33 @@ function Review({ n, close }: { n: number; close: () => void }) {
       wait(false)
     }
   }
-  const editable =
-    r && !job?.running && !job?.risk.includes('недоступна') && ['Готово', 'Ошибка'].includes(r.state)
+  const editReason = job?.running
+    ? pauseFirst
+    : job?.risk.includes('недоступна')
+      ? 'Исходная книга недоступна или изменилась. Откройте актуальную книгу для новой проверки.'
+      : !r || !['Готово', 'Ошибка'].includes(r.state)
+        ? 'Выбор доступен только для обработанных строк.'
+        : ''
+  const editable = !editReason
+  const saving = loading ? 'Дождитесь сохранения текущего решения.' : ''
+  const confirmReason =
+    saving ||
+    (!conn.ready
+      ? 'Подключите DaData для проверки выбранной компании.'
+      : pick < 0
+        ? data?.options.length
+          ? 'Выберите компанию в списке кандидатов.'
+          : 'Нажмите «Уточнить поиск» и выберите компанию.'
+        : '')
+  const changeReason =
+    saving ||
+    (hint
+      ? 'Выберите код из подсказок или очистите поле поиска.'
+      : !code && !industry && !r?.action
+        ? job?.getIndustry === false
+          ? 'Выберите код ОКВЭД из подсказок.'
+          : 'Выберите ОКВЭД из подсказок или укажите отрасль.'
+        : '')
   return (
     <Modal title={'Строка ' + n + (r?.values.id ? ' · ID ' + r.values.id : '')} close={close} wide>
       {r && data && (
@@ -235,10 +274,11 @@ function Review({ n, close }: { n: number; close: () => void }) {
               {msg && <small>{msg}</small>}
             </div>
           )}
+          {!!data.options.length && <Reason text={editReason} />}
           <div className="candidates">
             {data.options.map((o, i) => (
-              <button
-                disabled={!editable || loading}
+              <Action
+                reason={editReason || saving}
                 className={'candidate ' + (pick === i ? 'picked' : '')}
                 key={i}
                 onClick={() => choose(i)}
@@ -264,7 +304,7 @@ function Review({ n, close }: { n: number; close: () => void }) {
                 </span>
                 <small>{o.why}</small>
                 <small>DaData · {date(o.date)}</small>
-              </button>
+              </Action>
             ))}
           </div>
           {!!r.trace.length && (
@@ -298,11 +338,19 @@ function Review({ n, close }: { n: number; close: () => void }) {
                       Отрасль
                       <input
                         disabled={job?.getIndustry === false}
+                        aria-description={
+                          job?.getIndustry === false
+                            ? 'Определение отраслей отключено для этой проверки.'
+                            : undefined
+                        }
                         list="choices"
                         value={industry}
                         placeholder={r.activity?.title || 'Введите вручную'}
                         onChange={(e) => title(e.target.value)}
                       />
+                      {job?.getIndustry === false && (
+                        <small>Определение отраслей отключено для этой проверки.</small>
+                      )}
                       <datalist id="choices">
                         {r.activity?.choices?.map((s) => (
                           <option key={s}>{s}</option>
@@ -337,12 +385,9 @@ function Review({ n, close }: { n: number; close: () => void }) {
                     </button>
                   ))}
                   <div>
-                    <button
-                      disabled={loading || !!hint || (!code && !industry && !r.action)}
-                      onClick={() => act('edit')}
-                    >
+                    <Action inline reason={changeReason} onClick={() => act('edit')}>
                       Сохранить изменения
-                    </button>
+                    </Action>
                   </div>
                 </details>
               )}
@@ -378,23 +423,19 @@ function Review({ n, close }: { n: number; close: () => void }) {
               {err && <Note warn>{err}</Note>}
               <div className="actions sticky">
                 {r.action && (
-                  <button disabled={loading} onClick={() => act('undo')}>
+                  <Action reason={saving} onClick={() => act('undo')}>
                     <Undo2 />
                     Отменить решение
-                  </button>
+                  </Action>
                 )}
-                <span className="grow" />
-                <button disabled={loading} onClick={() => act('skip')}>
+                {!confirmReason && <span className="grow" />}
+                <Action reason={saving} onClick={() => act('skip')}>
                   Пропустить
-                </button>
-                <button
-                  className="primary"
-                  disabled={pick < 0 || !conn.ready || loading}
-                  onClick={() => act('accept')}
-                >
+                </Action>
+                <Action className="primary" inline reason={confirmReason} onClick={() => act('accept')}>
                   <Check />
                   {loading ? 'Сверяем…' : 'Подтвердить'}
-                </button>
+                </Action>
               </div>
             </>
           )}
@@ -462,14 +503,31 @@ export function Results() {
   return (
     <>
       <Head title="Результаты проверки">
-        <button disabled={s.running || s.getIndustry === false} onClick={() => go('Справочники')}>
+        <Action
+          reason={
+            s.getIndustry === false
+              ? 'Для этой проверки отрасли отключены. Запустите новую с опцией «Определить отрасли по ОКВЭД».'
+              : s.running
+                ? pauseFirst
+                : ''
+          }
+          onClick={() => go('Справочники')}
+        >
           <BookOpen />
           Отрасли
-        </button>
-        <button className="primary" disabled={s.running} onClick={() => go('Экспорт')}>
+        </Action>
+        <Action
+          className="primary"
+          reason={
+            s.running
+              ? 'Дождитесь окончания проверки или нажмите «Пауза», чтобы сохранить частичный результат.'
+              : ''
+          }
+          onClick={() => go('Экспорт')}
+        >
           <Download />
           {pending ? 'Сохранить частичный результат' : 'Экспорт в Excel'}
-        </button>
+        </Action>
       </Head>
       <section className="panel stack processing">
         <FileName
@@ -648,20 +706,32 @@ export function Export() {
     s = job!
   const [out, set] = useState<Output>({ ...defaults, separate: !!s.risk, policy: s.risk ? 'view' : 'sure' }),
     [preview, display] = useState<ExportPreview>(),
-    [file, saved] = useState('')
+    [file, saved] = useState(''),
+    [previewError, fail] = useState(''),
+    [revision, retry] = useState(0)
+  const forced = s.risk.includes('недоступна') || s.risk.includes('защищён') ? s.risk : ''
+  const transferReason = out.separate
+    ? forced ||
+      'В отдельном отчёте нет исходных листов. Снимите отметку «Отдельный отчёт без исходных листов».'
+    : ''
   useEffect(() => {
     let stale = false
     display(undefined)
+    fail('')
     const t = setTimeout(() => {
-      void call('exportPlan', out).then((v) => {
-        if (!stale) display(v)
-      })
+      void call('exportPlan', out)
+        .then((v) => {
+          if (!stale) display(v)
+        })
+        .catch((e) => {
+          if (!stale) fail('Не удалось подготовить копию. ' + e.message)
+        })
     }, 80)
     return () => {
       stale = true
       clearTimeout(t)
     }
-  }, [out])
+  }, [out, revision])
   async function save() {
     const dest = await call('save', preview!.token, 'Проверяем и сохраняем книгу')
     if (dest) {
@@ -684,12 +754,13 @@ export function Export() {
           <label>
             Переносить в книгу{' '}
             <Tip>
-              Правило также действует на полученные коды и отрасли. Отрасль по исходному коду не требует
-              оценки.
+              {transferReason ||
+                'Правило также действует на полученные коды и отрасли. Отрасль по исходному коду не требует оценки.'}
             </Tip>
             <select
               value={out.policy}
               disabled={out.separate}
+              aria-description={transferReason || undefined}
               onChange={(e) => set({ ...out, policy: e.target.value as Output['policy'] })}
             >
               <option value="sure">Только уверенные</option>
@@ -713,7 +784,12 @@ export function Export() {
         <CheckBox
           label="Перенести одобренные вручную"
           value={out.manual && out.policy !== 'view' && !out.separate}
-          disabled={out.policy === 'view' || out.separate}
+          reason={
+            transferReason ||
+            (out.policy === 'view'
+              ? 'В поле «Переносить в книгу» выберите вариант вместо «Только просмотр».'
+              : '')
+          }
           onChange={(manual) => set({ ...out, manual })}
         />
         {out.report === 'full' && (
@@ -727,7 +803,7 @@ export function Export() {
         <CheckBox
           label="Отдельный отчёт без исходных листов"
           tip="Новая книга только с выбранными исходными значениями и предложениями. Подходит для сложных книг."
-          disabled={s.risk.includes('недоступна') || s.risk.includes('защищён')}
+          reason={forced}
           value={out.separate}
           onChange={(separate) => set({ ...out, separate, policy: separate ? 'view' : 'sure' })}
         />
@@ -767,9 +843,11 @@ export function Export() {
             </details>
             <p className="wrap">{file ? 'Сохранено — ' + file : 'Предлагаемый путь — ' + preview.file}</p>
           </>
-        ) : (
-          <p>Считаем изменения…</p>
-        )}
+        ) : previewError ? (
+          <div>
+            <button onClick={() => retry((n) => n + 1)}>Повторить</button>
+          </div>
+        ) : null}
         <div className="actions">
           {s.log !== 'off' && s.persist && (
             <button
@@ -781,10 +859,15 @@ export function Export() {
               Сохранить журнал
             </button>
           )}
-          <button className="primary" disabled={!preview} onClick={save}>
+          <Action
+            className="primary"
+            inline
+            reason={preview ? '' : previewError || 'Подождите, пока программа рассчитает изменения в книге.'}
+            onClick={save}
+          >
             <ArrowDownToLine />
             Сохранить копию
-          </button>
+          </Action>
         </div>
       </section>
     </>

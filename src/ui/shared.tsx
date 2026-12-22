@@ -1,4 +1,13 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useId,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from 'react'
 import {
   Trash2,
   CircleHelp,
@@ -50,6 +59,73 @@ export const ctx = createContext<{
   setCustom: (s: string) => void
 }>(null!)
 export const useApp = () => useContext(ctx)
+export const pauseFirst = 'Поставьте текущую проверку на паузу в разделе «Результаты».'
+
+export function Reason({ text, id }: { text?: string; id?: string }) {
+  return text ? (
+    <div id={id} role="status" className="blockReason">
+      <Info aria-hidden="true" />
+      <span>{text}</span>
+    </div>
+  ) : null
+}
+
+// A native disabled button cannot receive keyboard focus or reliably report hover.
+// Keep it disabled and expose its explanation on a focusable container.
+export function Action({
+  reason,
+  inline,
+  ...props
+}: Omit<ComponentPropsWithoutRef<'button'>, 'disabled'> & { reason: string; inline?: boolean }) {
+  const id = useId()
+  const ref = useRef<HTMLDivElement>(null)
+  if (!reason) return <button {...props} />
+  if (inline)
+    return (
+      <>
+        <Reason id={id} text={reason} />
+        <button {...props} title={undefined} disabled aria-describedby={id} />
+      </>
+    )
+  function hide() {
+    ref.current?.hidePopover()
+  }
+  function show() {
+    const tip = ref.current
+    if (!tip) return
+    const box = tip.parentElement!.getBoundingClientRect()
+    tip.showPopover()
+    const { width, height } = tip.getBoundingClientRect()
+    tip.style.left = Math.max(8, Math.min(innerWidth - width - 8, box.left + (box.width - width) / 2)) + 'px'
+    tip.style.top =
+      Math.max(8, box.bottom + height + 16 <= innerHeight ? box.bottom + 8 : box.top - height - 8) + 'px'
+  }
+  return (
+    <div
+      className="blockedAction"
+      tabIndex={0}
+      role="group"
+      aria-labelledby={props.id || id + '-button'}
+      aria-describedby={id}
+      onPointerEnter={show}
+      onPointerLeave={hide}
+      onFocus={show}
+      onBlur={hide}
+      onClick={show}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && ref.current?.matches(':popover-open')) {
+          e.preventDefault()
+          hide()
+        }
+      }}
+    >
+      <button {...props} id={props.id || id + '-button'} title={undefined} disabled aria-describedby={id} />
+      <div ref={ref} id={id} role="tooltip" className="blockedTip" popover="manual">
+        {reason}
+      </div>
+    </div>
+  )
+}
 export function Tip({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLButtonElement>(null)
   const [pos, set] = useState<{ left: number; top: number } | null>(null)
@@ -95,13 +171,13 @@ export function CheckBox({
   onChange,
   label,
   tip,
-  disabled = false,
+  reason = '',
 }: {
   value: boolean
   onChange: (b: boolean) => void
   label: ReactNode
   tip?: string
-  disabled?: boolean
+  reason?: string
 }) {
   return (
     <div className="check">
@@ -109,7 +185,8 @@ export function CheckBox({
         <input
           type="checkbox"
           checked={value}
-          disabled={disabled}
+          disabled={!!reason}
+          aria-description={reason || undefined}
           onChange={(e) => onChange(e.target.checked)}
         />
         <span>
@@ -117,7 +194,7 @@ export function CheckBox({
         </span>
         {label}
       </label>
-      {tip && <Tip>{tip}</Tip>}
+      {(reason || tip) && <Tip>{reason || tip}</Tip>}
     </div>
   )
 }
@@ -189,7 +266,7 @@ export function History({ brief = false }: { brief?: boolean }) {
         <div className="historyList">
           {(brief ? list.slice(0, 5) : list).map((s) => (
             <div className="historyRow" key={s.id}>
-              <button onClick={() => restore(s)}>
+              <Action reason={job?.running && job.id !== s.id ? pauseFirst : ''} onClick={() => restore(s)}>
                 <span className="fileIcon">
                   <FileSpreadsheet />
                 </span>
@@ -206,17 +283,19 @@ export function History({ brief = false }: { brief?: boolean }) {
                   {s.stage}
                 </span>
                 <ChevronRight />
-              </button>
+              </Action>
               {!brief && (
-                <button
+                <Action
                   className="removeOne"
-                  disabled={job?.running}
+                  reason={job?.running ? pauseFirst : ''}
                   title="Удалить проверку"
                   aria-label={'Удалить проверку ' + s.file}
-                  onClick={async () => select({ s, ...(await call<{token:string;paths:string[]}>('removal', s.id)) })}
+                  onClick={async () =>
+                    select({ s, ...(await call<{ token: string; paths: string[] }>('removal', s.id)) })
+                  }
                 >
                   <Trash2 />
-                </button>
+                </Action>
               )}
             </div>
           ))}

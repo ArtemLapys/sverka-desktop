@@ -235,6 +235,7 @@ export type Plan = {
   warnings: { n: number; message: string; value: string }[]
   examples: string[]
   sent: string[]
+  skippedReasons: string[]
   canStart: boolean
 }
 export type Tariff = { stamp: string; spent: number; balance: number; local: number }

@@ -169,6 +169,7 @@ export function plan(sources: Source[], config: Config, dict?: Dictionary) {
     groups = new Set<string>(),
     sent = new Set<string>(),
     examples = new Set<string>()
+  const skippedReasons = new Set<string>()
   const warnings: Plan['warnings'] = []
   let network = 0
   for (const src of sources) {
@@ -190,6 +191,7 @@ export function plan(sources: Source[], config: Config, dict?: Dictionary) {
       })
     }
     if (r.state === 'Пропущено') {
+      skippedReasons.add(r.result.reason)
       counts['Пропущены']++
       continue
     }
@@ -219,6 +221,7 @@ export function plan(sources: Source[], config: Config, dict?: Dictionary) {
     warnings,
     examples: [...examples],
     sent: [...sent],
+    skippedReasons: [...skippedReasons],
     canStart: !!rows.length && rows.some((r) => r.state !== 'Пропущено'),
   }
   return { rows, view }
