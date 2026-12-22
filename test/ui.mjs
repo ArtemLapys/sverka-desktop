@@ -141,6 +141,15 @@ if (!actual) {
     assert.equal(await second.evaluate(() => global.calls.length), 0)
     if (process.platform === 'win32') {
       assert.equal(await page.evaluate(async () => (await window.desktop.call('status')).value.ready), true)
+      const connection = await page.evaluate(async () => (await window.desktop.call('status')).value)
+      assert.ok(connection.lastSuccess && !connection.checked)
+      await page.getByRole('button', { name: 'Обзор', exact: true }).click()
+      await page.locator('.quickTools button').first().click()
+      await page.locator('dialog input').fill('9900995010')
+      await page.getByRole('button', { name: 'Найти название' }).click()
+      await page.locator('dialog strong').first().waitFor()
+      assert.equal(await second.evaluate(() => global.calls.length), 1)
+      await page.getByRole('button', { name: 'Закрыть', exact: true }).click()
       await page.evaluate(() => window.desktop.call('forget'))
       assert.equal(existsSync(join(folder, 'key.bin')), false)
     }
@@ -179,6 +188,15 @@ if (!actual) {
     assert.ok((await page.evaluate((token) => window.desktop.call('save', token), r.value.token)).value)
     assert.equal(await third.evaluate(() => global.calls.length), 0)
     console.log('Changed workbook detected, separate report OK')
+    await page.getByRole('button', { name: 'История', exact: true }).click()
+    await page.locator('.removeOne').click()
+    await page.getByRole('button', { name: 'Удалить безвозвратно' }).click()
+    await page.getByText('Проверок пока нет').waitFor()
+    assert.ok(existsSync(join(folder, 'input.xlsx')))
+    assert.ok(
+      !existsSync(join(folder, 'Из снимка.xlsx')) && !existsSync(join(folder, 'Результат проверки.xlsx')),
+    )
+    console.log('Deletion and preservation of original OK')
   } finally {
     await third.close()
   }

@@ -2,7 +2,7 @@
 
 Настольное приложение для поиска ИНН, названий организаций и основных кодов ОКВЭД через DaData. Отрасли по готовым кодам можно определять локально. Поддерживаются файлы Excel и собственные справочники XLSX или CSV.
 
-[Инструкция пользователя](docs/USER.md) · [Установщики](https://github.com/ArtemLapys/sverka-desktop/releases/latest)
+[Инструкция в PDF](docs/Sverka-Guide.pdf) · [Читать в браузере](docs/USER.md) · [Установщики](https://github.com/ArtemLapys/sverka-desktop/releases/latest)
 
 ## Разработка
 
