@@ -14,6 +14,7 @@ $('#theme').onclick = () => {
     localStorage.theme = root.dataset.theme
   } catch {}
   theme()
+  renderShots()
 }
 const range = $('.compare input')
 function slide() {
@@ -30,25 +31,100 @@ const descriptions = {
   confirmed: 'Выбранный ИНН и зелёная отметка о ручном подтверждении',
   update: 'Согласие на обновление ОКВЭД по изменившимся ИНН',
 }
-const steps = document.querySelectorAll('.tabs button')
-for (const tab of steps)
-  tab.onclick = () => {
-    for (const t of steps) t.setAttribute('aria-pressed', String(t === tab))
-    const key = tab.dataset.shot
-    const img = $('#step')
-    img.alt = descriptions[key]
-    img.src = img.parentElement.href = 'images/' + key + '.png'
+const dialog = $('#viewer'),
+  walk = $('.walk'),
+  steps = [...walk.querySelectorAll('button')]
+let current = 0
+function renderShots() {
+  const path = (name) => 'images/' + name + (root.dataset.theme === 'dark' ? '-dark' : '') + '.png'
+  const key = steps[current].dataset.shot
+  steps.forEach((b, i) => b.setAttribute('aria-pressed', String(i === current)))
+  walk.querySelectorAll('p').forEach((p, i) => (p.hidden = i !== current))
+  const img = $('#step')
+  img.alt = descriptions[key]
+  img.src = img.parentElement.href = path(key)
+  $('.demo img').src = $('.demo .zoom').href = path('results')
+  if (dialog.open) {
+    const source = dialog.contains(walk) ? img : $('.demo img')
+    $('#viewer img').src = source.src
+    $('#viewer img').alt = source.alt
+    const area = $('.pan')
+    const center = dialog.contains(walk) && key === 'confirmed' ? 0.81 : 0.5
+    function position() {
+      if (area.classList.contains('enlarged')) return
+      area.scrollLeft = area.scrollWidth * center - area.clientWidth / 2
+      area.scrollTop = 0
+    }
+    $('#viewer img').onload = position
+    requestAnimationFrame(position)
   }
-const dialog = $('#viewer')
+}
+renderShots()
+function chooseStep(i) {
+  current = (i + steps.length) % steps.length
+  renderShots()
+  $('.pan').classList.remove('enlarged')
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    $(dialog.open ? '#viewer img' : '#step').animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 225 })
+}
+steps.forEach((tab, i) => (tab.onclick = () => chooseStep(i)))
 for (const link of document.querySelectorAll('.zoom'))
   link.onclick = (e) => {
     if (e.ctrlKey || e.metaKey || !dialog.showModal) return
     e.preventDefault()
-    $('#viewer img').src = link.href
-    $('#viewer img').alt = link.firstElementChild.alt
+    if (link.contains($('#step'))) $('.controls').append(walk)
     dialog.showModal()
+    renderShots()
   }
-dialog.onclick = () => dialog.close()
+dialog.onclose = () => {
+  $('#review').insertBefore(walk, $('#review .zoom'))
+  $('.pan').classList.remove('enlarged')
+}
+dialog.onkeydown = (e) => {
+  if (dialog.contains(walk) && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault()
+    chooseStep(current + (e.key === 'ArrowRight' ? 1 : -1))
+    steps[current].focus()
+  }
+}
+$('.close').onclick = () => dialog.close()
+$('.pan img').onclick = (e) => {
+  const area = $('.pan'),
+    rect = e.target.getBoundingClientRect()
+  const x = (e.clientX - rect.left) / rect.width,
+    y = (e.clientY - rect.top) / rect.height
+  if (area.classList.toggle('enlarged')) {
+    area.scrollLeft = x * area.scrollWidth - area.clientWidth / 2
+    area.scrollTop = y * area.scrollHeight - area.clientHeight / 2
+  } else renderShots()
+}
+const free = $('.free button')
+function price(open) {
+  free.setAttribute('aria-expanded', String(open))
+  const tip = $('#priceTip')
+  tip.style.left =
+    Math.max(12, Math.min(innerWidth - tip.offsetWidth - 12, free.getBoundingClientRect().left - 12)) -
+    free.getBoundingClientRect().left +
+    'px'
+}
+free.onpointerenter = (e) => {
+  if (e.pointerType === 'mouse') price(true)
+}
+$('.free').onpointerleave = (e) => {
+  if (e.pointerType === 'mouse') price(false)
+}
+free.onfocus = () => {
+  if (free.matches(':focus-visible')) price(true)
+}
+free.onblur = () => price(false)
+free.onclick = (e) => price(e.pointerType === 'mouse' || free.getAttribute('aria-expanded') !== 'true')
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') price(false)
+})
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.free')) price(false)
+})
+window.addEventListener('resize', () => price(false))
 async function recommend() {
   const ua = navigator.userAgent
   const data = navigator.userAgentData

@@ -110,13 +110,29 @@
       <section class="hero">
         <div class="wrap split">
           <div class="intro">
-            <a class="version" href="https://github.com/ArtemLapys/sverka-desktop/releases/latest"
-              ><i></i> Бесплатно <span>·</span> <span id="ver">Последний выпуск</span> ↗</a
-            >
+            <div class="version">
+              <i></i>
+              <div class="free">
+                <button type="button" aria-describedby="priceTip" aria-expanded="false">
+                  Бесплатно<sup>*</sup>
+                </button>
+                <div id="priceTip" role="tooltip">
+                  Программа бесплатна. Для поиска компаний нужен API-ключ DaData. Стоимость запросов зависит
+                  от тарифа. Для готовых кодов ОКВЭД ключ не нужен.
+                </div>
+              </div>
+              ·
+              <a href="https://github.com/ArtemLapys/sverka-desktop/releases/latest"
+                ><span id="ver">Последний выпуск</span> ↗</a
+              >
+            </div>
             <h1>Проверка компаний <em>в Excel</em></h1>
-            <p>
-              Загрузите список компаний и найдите ИНН по названию. Если совпадений несколько, сравните их и подтвердите выбор прямо в приложении.
-            </p>
+            <p>«Сверка» находит ИНН по названию компании и определяет отрасль по коду ОКВЭД.</p>
+            <ol class="flow">
+              <li>Откройте таблицу с названиями.</li>
+              <li>Сравните варианты и подтвердите ИНН.</li>
+              <li>Сохраните копию таблицы с результатами.</li>
+            </ol>
             <div class="get">
               <a class="cta" id="primary" href="#download"
                 ><svg><use href="#down" /></svg><span>Выбрать установщик</span></a
@@ -155,60 +171,66 @@
               ><svg><use href="#search" /></svg
             ></b>
             <h3>ИНН по названию</h3>
-            <p>
-              Загрузите XLSX. Сверка найдёт недостающие ИНН через DaData и проверит заполненные пары. Город
-              поможет различить одноимённые компании.
-            </p>
+            <ul>
+              <li>Найдите пропущенные ИНН через DaData.</li>
+              <li>Проверьте, совпадает ли ИНН с названием.</li>
+            </ul>
           </article>
           <article>
             <b
               ><svg><use href="#org" /></svg
             ></b>
             <h3>Название по ИНН</h3>
-            <p>
-              Введите номер одной компании или выберите столбец с ИНН. Для списка можно сразу получить
-              основной ОКВЭД и отрасль.
-            </p>
+            <ul>
+              <li>Введите один ИНН или откройте список.</li>
+              <li>Получите названия компаний и коды их основной деятельности.</li>
+            </ul>
           </article>
           <article>
             <b
               ><svg><use href="#pie" /></svg
             ></b>
             <h3>Отрасли по ОКВЭД</h3>
-            <p>
-              Распределите компании по готовым кодам без интернета. Используйте встроенный ОКВЭД-2 или
-              загрузите свой справочник XLSX или CSV.
-            </p>
+            <ul>
+              <li>Определите отрасли по кодам без интернета.</li>
+              <li>Выберите встроенный справочник или свой файл XLSX или CSV.</li>
+            </ul>
           </article>
         </div>
       </section>
-      <section id="review" class="wrap showcase">
-        <div>
-          <div class="kicker">Ручное подтверждение</div>
-          <h2>Две компании.<br /> Какую выбрать?</h2>
-          <p>
-            Откройте строку «Не уверен» или «Предварительно». Сравните адреса, ОГРН и статус. Нажмите
-            «Подтвердить», и номер попадёт в «Добавлено ИНН».
-          </p>
-          <p>
-            Если вы включили ОКВЭД или отрасли, перед экспортом программа предложит обновить их только для
-            изменённых и новых ИНН. Запросы уйдут с вашего согласия.
-          </p>
-          <div class="tabs" aria-label="Этапы ручной проверки">
-            <button aria-pressed="true" data-shot="review">1. Сравнить</button
-            ><button aria-pressed="false" data-shot="confirmed">2. Подтвердить</button
-            ><button aria-pressed="false" data-shot="update">3. Обновить</button>
+      <section id="review" class="showcase">
+        <div class="kicker">Ручное подтверждение</div>
+        <h2>Две компании. Какую выбрать?</h2>
+        <div class="walk">
+          <ol class="tabs" aria-label="Шаги проверки">
+            <li><button aria-pressed="true" data-shot="review">1. Сравнить</button></li>
+            <li><button aria-pressed="false" data-shot="confirmed">2. Подтвердить</button></li>
+            <li><button aria-pressed="false" data-shot="update">3. Обновить</button></li>
+          </ol>
+          <div class="explain" aria-live="polite">
+            <p>Откройте строку «Не уверен» или «Предварительно». Сравните адрес, ОГРН и статус компаний.</p>
+            <p hidden>
+              Выберите компанию и нажмите «Подтвердить». Её номер появится в столбце «Добавлено ИНН» с
+              отметкой о вашем выборе.
+            </p>
+            <p hidden>
+              Если включены ОКВЭД или отрасли, перед экспортом разрешите обновить данные по новым и изменённым
+              ИНН. Без согласия запросов не будет.
+            </p>
           </div>
         </div>
-        <a class="zoom" href="images/review.png"
+        <a class="zoom" href="images/review.png" aria-label="Увеличить скриншот и посмотреть шаги"
           ><img
             id="step"
             loading="lazy"
             src="images/review.png"
             width="1374"
             height="871"
-            alt="Две одноимённые компании с разными ИНН и ОГРН в карточке сравнения"
-        /></a>
+            alt="Сравнение компаний с одинаковым названием"
+          /><span class="magnify"
+            ><svg><use href="#search" /></svg> Увеличить</span
+          ></a
+        >
       </section>
       <section class="wrap section night">
         <div class="kicker">Светлая и тёмная темы</div>
@@ -237,12 +259,12 @@
         <div>
           <div class="kicker">Последняя версия</div>
           <h2>Скачать Сверку</h2>
-          <p>Выберите свою систему. Для работы с XLSX устанавливать Excel не нужно.</p>
-          <p class="fine">
-            Программа бесплатна. Для поиска компаний понадобится
-            <a href="https://dadata.ru/profile/#info">API-ключ DaData</a>. Расход зависит от тарифа. Книга
-            остаётся на компьютере, сервис получает только данные для запроса.
-          </p>
+          <ul>
+            <li>Выберите установщик для своего компьютера.</li>
+            <li>Microsoft Excel для работы не нужен.</li>
+            <li>Для поиска компаний получите <a href="https://dadata.ru/profile/#info">ключ DaData</a>.</li>
+            <li>В DaData передаются данные для поиска. Книга остаётся у вас.</li>
+          </ul>
           <a href="https://github.com/ArtemLapys/sverka-desktop/releases/latest/download/Sverka-Guide.pdf"
             >Инструкция PDF ↗</a
           >
@@ -290,8 +312,8 @@
             ></a>
           </div>
           <small
-            >Установщики без сертификата издателя и нотариального заверения Apple. Система может предупредить
-            о том, что разработчик неизвестен.</small
+            >Установщики без подписи издателя и нотариального заверения Apple. При запуске возможно
+            предупреждение.</small
           >
         </div>
       </section>
@@ -299,10 +321,11 @@
         <div>
           <div class="kicker">GitHub Issues</div>
           <h2>Чего вам не хватает?</h2>
-          <p>
-            Предложите функцию или обсудите чужую идею во вкладке Issues. Описание и заголовок увидят все. Не
-            публикуйте ключи и данные компаний.
-          </p>
+          <ol>
+            <li>Войдите в GitHub.</li>
+            <li>Опишите задачу и желаемый результат.</li>
+          </ol>
+          <small>Предложения публичны. Не указывайте ключи и данные компаний.</small>
           <a class="cta" href="https://github.com/ArtemLapys/sverka-desktop/issues/new?template=idea.yml"
             >Предложить функцию ↗</a
           >
@@ -317,22 +340,43 @@
         <div>
           <div class="kicker">Исходный код</div>
           <h2>Сверка на GitHub</h2>
-          <p>
-            Посмотрите, как программа обрабатывает книги и проверяет совпадения, изучите тесты или соберите
-            приложение самостоятельно.
-          </p>
+          <ul>
+            <li>Изучите исходный код и тесты.</li>
+            <li>Соберите свою версию по инструкции в README.</li>
+          </ul>
           <a href="https://github.com/ArtemLapys/sverka-desktop">ArtemLapys / sverka-desktop ↗</a>
         </div>
-        <article>
-          <b
-            ><svg><use href="#shield" /></svg
-          ></b>
+        <article class="license">
           <h3>Условия лицензии</h3>
-          <p>
-            Используйте бесплатно дома и в организациях. Изменяйте с указанием авторства. Продажа исходной
-            программы запрещена. Свою версию можно продавать, если вы добавили новую функцию и указали в
-            программе автора оригинала — ArtemLapys.
-          </p>
+          <ul>
+            <li>
+              <b
+                ><svg><use href="#check" /></svg></b
+              ><span><strong>Использовать бесплатно</strong>Дома, на работе и в любых организациях.</span>
+            </li>
+            <li>
+              <b
+                ><svg><use href="#org" /></svg></b
+              ><span
+                ><strong>Изменять программу</strong>Сохраните указание автора оригинала — ArtemLapys.</span
+              >
+            </li>
+            <li>
+              <b
+                ><svg><use href="#shield" /></svg></b
+              ><span
+                ><strong>Продавать свою версию</strong>Добавьте новую функцию и укажите ArtemLapys как автора
+                оригинала в интерфейсе.</span
+              >
+            </li>
+            <li>
+              <b>×</b
+              ><span
+                ><strong>Продавать оригинал запрещено</strong>Смена названия или оформления не даёт права на
+                продажу.</span
+              >
+            </li>
+          </ul>
           <a href="https://github.com/ArtemLapys/sverka-desktop/blob/main/LICENSE.md">Прочитать лицензию ↗</a>
         </article>
       </section>
@@ -341,6 +385,11 @@
       <a href="#top" class="brand"><img src="logo.svg" width="30" height="30" alt="" />Сверка</a
       ><small>© ArtemLapys · На снимках учебные данные</small><a href="#top">Наверх ↑</a>
     </footer>
-    <dialog id="viewer"><button aria-label="Закрыть">×</button><img alt="" /></dialog>
+    <dialog id="viewer" aria-label="Просмотр снимков приложения">
+      <small class="swipe">Листайте снимок в стороны · Коснитесь для увеличения</small
+      ><button class="close" aria-label="Закрыть">×</button>
+      <div class="controls"></div>
+      <div class="pan"><img alt="" /></div>
+    </dialog>
   </body>
 </html>
