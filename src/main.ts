@@ -57,7 +57,9 @@ async function status() {
     checked: client.checked,
     lastSuccess: client.quota.last(client.key),
     stored: existsSync(vault),
-    available: await available(),
+    // На macOS даже проверка хранилища может открыть системный диалог.
+    // Проверяем Связку ключей только при сохранении или чтении ключа.
+    available: process.platform === 'darwin' || (await available()),
     used: client.quota.today(client.key),
     limit: client.limit,
     tariff: client.quota.tariff(client.key),

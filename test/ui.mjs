@@ -45,6 +45,7 @@ async function reasonFor(control, pattern, visible = true) {
 }
 try {
   await button('Выбрать файл Excel').waitFor()
+  await w.getByText(/^Версия \d+\./).waitFor({ state: 'attached' })
   await w.evaluate(() => document.fonts.ready)
   await shot(actual ? 'packaged' : 'home')
   await click('Сменить тему')

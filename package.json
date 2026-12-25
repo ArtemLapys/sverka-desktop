@@ -1,7 +1,7 @@
 {
   "name": "sverka-desktop",
   "productName": "Сверка",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "private": true,
   "homepage": "https://github.com/ArtemLapys/sverka-desktop",
   "description": "Проверка компаний, ИНН и ОКВЭД через DaData",
@@ -11,7 +11,7 @@
   "scripts": {
     "build": "npm run check && node scripts/build.mjs && vite build",
     "check": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
-    "start": "npm run build && electron .",
+    "start": "npm run build && node scripts/start.mjs",
     "test": "tsx --test test/*.test.ts",
     "test:ui": "node test/ui.mjs",
     "test:load": "tsx test/load.ts",
@@ -47,6 +47,9 @@
   },
   "build": {
     "appId": "ru.sverka.desktop",
+    "electronFuses": {
+      "runAsNode": false
+    },
     "asar": true,
     "npmRebuild": false,
     "directories": {
@@ -75,6 +78,7 @@
     },
     "mac": {
       "target": "dmg",
+      "identity": "-",
       "icon": "assets/icon.png",
       "category": "public.app-category.business",
       "hardenedRuntime": true
